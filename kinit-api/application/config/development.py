@@ -48,6 +48,22 @@ ALIYUN_OSS = {
 }
 
 """
+MinIO对象存储配置
+MinIO是一个高性能的对象存储服务，兼容Amazon S3 API
+"""
+MINIO_CONFIG = {
+    "endpoint": "177.8.0.8:9000",
+    "access_key": "minioadmin",
+    "secret_key": "minioadmin",
+    "bucket": "kinit-files",
+    "secure": False,  # 开发环境使用HTTP
+    "base_url": "http://177.8.0.8:9000/kinit-files"
+}
+
+# 文件存储类型选择：local/oss/minio
+STORAGE_TYPE = "minio"  # 或 "local" 或 "oss"
+
+"""
 获取IP地址归属地
 文档：https://user.ip138.com/ip/doc
 """

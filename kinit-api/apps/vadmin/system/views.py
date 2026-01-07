@@ -9,9 +9,10 @@ from redis.asyncio import Redis
 from fastapi import APIRouter, Depends, Body, UploadFile, Form, Request
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from sqlalchemy.ext.asyncio import AsyncSession
-from application.settings import ALIYUN_OSS
+from application.settings import ALIYUN_OSS, MINIO_CONFIG
 from core.database import db_getter, redis_getter, mongo_getter
 from utils.file.aliyun_oss import AliyunOSS, BucketConf
+from utils.file.minio_storage import MinIOStorage, MinIOConf
 from utils.file.file_manage import FileManage
 from utils.response import SuccessResponse, ErrorResponse
 from utils.sms.code import CodeSMS
@@ -128,6 +129,33 @@ async def upload_image_to_local(file: UploadFile, path: str = Form(...)):
     manage = FileManage(file, path)
     path = await manage.save_image_local()
     return SuccessResponse(path)
+
+
+@app.post("/upload/image/to/minio", summary="上传图片到MinIO")
+async def upload_image_to_minio(file: UploadFile, path: str = Form(...)):
+    """
+    上传图片到MinIO对象存储
+    
+    :param file: 图片文件
+    :param path: 存储路径前缀，如：images/avatars
+    :return: 文件URL
+    """
+    result = await MinIOStorage(MinIOConf(**MINIO_CONFIG)).upload_image(path, file)
+    return SuccessResponse(result)
+
+
+@app.post("/upload/video/to/minio", summary="上传视频到MinIO")
+async def upload_video_to_minio(file: UploadFile, path: str = Form(...)):
+    """上传视频到MinIO"""
+    result = await MinIOStorage(MinIOConf(**MINIO_CONFIG)).upload_video(path, file)
+    return SuccessResponse(result)
+
+
+@app.post("/upload/file/to/minio", summary="上传文件到MinIO")
+async def upload_file_to_minio(file: UploadFile, path: str = Form(...)):
+    """上传文件到MinIO"""
+    result = await MinIOStorage(MinIOConf(**MINIO_CONFIG)).upload_file(path, file)
+    return SuccessResponse(result)
 
 
 ###########################################################

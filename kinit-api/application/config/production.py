@@ -47,6 +47,22 @@ ALIYUN_OSS = {
 }
 
 """
+MinIO对象存储配置（生产环境）
+"""
+import os
+
+MINIO_CONFIG = {
+    "endpoint": os.getenv("MINIO_ENDPOINT", "minio.example.com:9000"),
+    "access_key": os.getenv("MINIO_ACCESS_KEY", ""),
+    "secret_key": os.getenv("MINIO_SECRET_KEY", ""),
+    "bucket": os.getenv("MINIO_BUCKET", "kinit-files"),
+    "secure": os.getenv("MINIO_SECURE", "true").lower() == "true",  # 生产环境使用HTTPS
+    "base_url": os.getenv("MINIO_BASE_URL", "https://minio.example.com/kinit-files")
+}
+
+STORAGE_TYPE = os.getenv("STORAGE_TYPE", "minio")
+
+"""
 获取IP地址归属地
 文档：https://user.ip138.com/ip/doc
 """
