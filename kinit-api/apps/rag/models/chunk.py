@@ -6,9 +6,16 @@
 # @IDE            : PyCharm
 # @desc           : 文档分段模型
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import String, Integer, ForeignKey, Index, Text, JSON
 from db.db_base import BaseModel
+
+if TYPE_CHECKING:
+    from .dataset import DatasetDocument
 
 
 class DocumentChunk(BaseModel):
@@ -41,7 +48,7 @@ class DocumentChunk(BaseModel):
     content: Mapped[str] = mapped_column(Text, nullable=False, comment='分段内容')
     word_count: Mapped[int] = mapped_column(Integer, default=0, comment='字数')
     position: Mapped[int] = mapped_column(Integer, comment='分段位置')
-    metadata: Mapped[dict] = mapped_column(JSON, comment='元数据（JSON格式）')
+    meta_info: Mapped[dict] = mapped_column("metadata", JSON, comment='元数据（JSON格式）')
     vector_id: Mapped[str | None] = mapped_column(String(255), comment='Qdrant中的向量ID（字符串类型）')
     
     # 关系

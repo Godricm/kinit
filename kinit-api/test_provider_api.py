@@ -4,9 +4,10 @@
 Provider API 测试脚本
 
 使用方法：
-1. 确保服务已启动: python main.py run
-2. 获取认证 token (需要先登录)
-3. 运行此脚本: python test_provider_api.py
+1. 进入 kinit-api 目录: cd kinit-api
+2. 确保服务已启动: python main.py run
+3. 编辑此脚本，设置 LOGIN_TELEPHONE 和 LOGIN_PASSWORD
+4. 运行此脚本: python test_provider_api.py
 """
 
 import requests
@@ -15,14 +16,53 @@ from typing import Dict, Any
 
 
 BASE_URL = "http://localhost:9000"
-# 需要替换为实际的认证 token
-AUTH_TOKEN = "your_token_here"
+# 登录凭据
+LOGIN_TELEPHONE = "15020221010"  # 请替换为实际的手机号
+LOGIN_PASSWORD = "kinit2022"      # 请替换为实际的密码
+AUTH_TOKEN = None  # 会自动获取
+
+
+def get_token() -> str:
+    """获取认证 token"""
+    global AUTH_TOKEN
+    
+    if AUTH_TOKEN:
+        return AUTH_TOKEN
+    
+    print("\n=== 获取认证 Token ===")
+    url = f"{BASE_URL}/auth/login"
+    
+    data = {
+        "telephone": LOGIN_TELEPHONE,
+        "password": LOGIN_PASSWORD,
+        "platform": "0",
+        "method": "0"
+    }
+    
+    try:
+        response = requests.post(url, json=data)
+        result = response.json()
+        
+        if result.get("code") == 200:
+            AUTH_TOKEN = result["data"]["access_token"]
+            print(f"✅ Token 获取成功")
+            return AUTH_TOKEN
+        else:
+            print(f"❌ Token 获取失败: {result.get('msg')}")
+            return None
+    except Exception as e:
+        print(f"❌ 获取 Token 出错: {str(e)}")
+        return None
 
 
 def get_headers() -> Dict[str, str]:
     """获取请求头"""
+    token = get_token()
+    if not token:
+        raise Exception("无法获取认证 Token，请检查登录凭据")
+    
     return {
-        "Authorization": f"Bearer {AUTH_TOKEN}",
+        "Authorization": f"Bearer {token}",
         "Content-Type": "application/json"
     }
 
@@ -197,11 +237,9 @@ def main():
     print(f"\n⚠️  注意: 请先更新 AUTH_TOKEN 变量为有效的认证 token")
     print(f"BASE_URL: {BASE_URL}")
     
-    if AUTH_TOKEN == "your_token_here":
-        print("\n❌ 错误: 请先设置有效的 AUTH_TOKEN")
-        print("   获取 token 的方法:")
-        print("   1. 登录系统获取 token")
-        print("   2. 更新脚本中的 AUTH_TOKEN 变量")
+    if LOGIN_TELEPHONE == "你的手机号" or LOGIN_PASSWORD == "你的密码":
+        print("\n❌ 错误: 请先设置登录凭据")
+        print("   请更新脚本中的 LOGIN_TELEPHONE 和 LOGIN_PASSWORD 变量")
         return
     
     try:
@@ -242,6 +280,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 
 

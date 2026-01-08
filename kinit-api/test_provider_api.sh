@@ -1,8 +1,10 @@
 #!/bin/bash
 # Provider API 测试脚本（使用 curl）
+# 使用方法：在 kinit-api 目录下运行 ./test_provider_api.sh
 
 BASE_URL="http://localhost:9000"
 # 需要替换为实际的认证 token
+# 或者先运行登录接口获取 token
 AUTH_TOKEN="your_token_here"
 
 # 颜色输出
@@ -110,6 +112,8 @@ curl -X POST "${BASE_URL}/llm/providers/${PROVIDER_ID}/test" \
 echo -e "\n============================================================"
 echo -e "${GREEN}测试完成${NC}"
 echo "============================================================"
+
+
 
 
 

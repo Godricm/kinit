@@ -11,7 +11,7 @@ from sqlalchemy.dialects import mysql
 
 # revision identifiers, used by Alembic.
 revision = '20260107_000622'
-down_revision = None
+down_revision = '0c738c531dfa'
 branch_labels = None
 depends_on = None
 
