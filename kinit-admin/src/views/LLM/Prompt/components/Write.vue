@@ -166,9 +166,8 @@ const formSchema = reactive<FormSchema[]>([
         fontFamily: 'monospace',
         fontSize: '14px'
       },
-      onInput: (e: Event) => {
-        const target = e.target as HTMLTextAreaElement
-        extractVariables(target.value)
+      onChange: (value: string) => {
+        extractVariables(value || '')
       }
     },
     rules: required()
@@ -236,6 +235,20 @@ watch(
 onMounted(() => {
   loadApps()
 })
+
+// 监听 props.currentRow 的变化，提取变量
+watch(
+  () => props.currentRow,
+  (newRow) => {
+    if (newRow && newRow.content) {
+      extractVariables(newRow.content)
+    } else {
+      extractedVariables.value = []
+      testVariables.value = {}
+    }
+  },
+  { immediate: true }
+)
 
 const submit = async () => {
   const elForm = await getElFormExpose()
