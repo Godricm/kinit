@@ -317,24 +317,16 @@ onMounted(async () => {
       <div
         style="width: 300px; border-right: 1px solid var(--el-border-color); padding-right: 20px"
       >
-        <div
-          style="
-            margin-bottom: 15px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <h3 style="margin: 0">对话列表</h3>
-          <BaseButton type="primary" size="small" @click="newConversation">新建对话</BaseButton>
-        </div>
-
         <div style="margin-bottom: 15px">
+          <div style="font-weight: 500; margin-bottom: 8px; color: var(--el-text-color-primary)">
+            选择应用
+          </div>
           <el-select
             v-model="selectedAppId"
-            placeholder="请选择应用"
+            placeholder="请选择应用（必选）"
             style="width: 100%"
             filterable
+            clearable
           >
             <el-option
               v-for="app in appOptions"
@@ -349,6 +341,25 @@ onMounted(async () => {
           >
             暂无可用应用，请先前往"应用管理"创建应用
           </div>
+        </div>
+
+        <div
+          style="
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          "
+        >
+          <h3 style="margin: 0">对话列表</h3>
+          <BaseButton
+            type="primary"
+            size="small"
+            :disabled="!selectedAppId"
+            @click="newConversation"
+          >
+            新建对话
+          </BaseButton>
         </div>
 
         <div style="max-height: calc(100vh - 350px); overflow-y: auto">
