@@ -120,16 +120,17 @@ export function useSSE(url: string, options: SSEOptions = {}) {
 export async function* fetchSSE(url: string, options: RequestInit = {}) {
   const authStore = useAuthStoreWithOut()
   const token = authStore.getToken
+  const tokenKey = authStore.getTokenKey || 'Authorization'
 
   const headers = new Headers(options.headers)
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', token)
+  if (token && !headers.has(tokenKey)) {
+    headers.set(tokenKey, token)
   }
   headers.set('Accept', 'text/event-stream')
   headers.set('Content-Type', 'application/json')
 
-  // 获取 base URL
-  const baseURL = import.meta.env.VITE_API_URL || '/api'
+  // 获取 base URL，与 axios 保持一致
+  const baseURL = '/api'
   const finalUrl = url.startsWith('http') ? url : `${baseURL}${url}`
 
   const response = await fetch(finalUrl, {

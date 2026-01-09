@@ -39,13 +39,14 @@ const loadApps = async () => {
   try {
     const res = await getAppListApi({ page: 1, limit: 100, status: 'published' })
     if (res.code === 200 && res.data) {
-      appOptions.value = res.data.map((app: any) => ({
+      appOptions.value = (res.data as any[]).map((app: any) => ({
         label: app.name,
         value: app.id
       }))
     }
   } catch (error) {
     console.error('加载应用列表失败:', error)
+    ElMessage.error('加载应用列表失败')
   }
 }
 
@@ -53,11 +54,12 @@ const loadApps = async () => {
 const loadConversations = async () => {
   try {
     const res = await getConversationListApi({ page: 1, limit: 50 })
-    if (res.code === 200) {
-      conversations.value = res.data || []
+    if (res.code === 200 && res.data) {
+      conversations.value = (res.data as Conversation[]) || []
     }
   } catch (error) {
     console.error('加载对话列表失败:', error)
+    ElMessage.error('加载对话列表失败')
   }
 }
 
@@ -360,7 +362,7 @@ onMounted(async () => {
           <!-- 消息列表 -->
           <el-scrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
             <div style="padding: 20px">
-              <div v-for="(msg, index) in messages" :key="index" style="margin-bottom: 20px">
+              <div v-for="(msg, index) in messages" :key="msg.id || `msg-${index}`" style="margin-bottom: 20px">
                 <div
                   :style="{
                     display: 'flex',
