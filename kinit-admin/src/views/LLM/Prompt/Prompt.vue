@@ -229,13 +229,22 @@ const handleEdit = (row: any) => {
 }
 
 const handleDelete = async (row: any) => {
-  await ElMessageBox.confirm('确定要删除该提示词模板吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  })
-  await delList([row.id])
-  getList()
+  try {
+    await ElMessageBox.confirm('确定要删除该提示词模板吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await delList(false, [row.id], false)
+    ElMessage.success('删除成功')
+    getList()
+  } catch (error: any) {
+    // 用户取消删除
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
 }
 
 const save = async () => {
@@ -281,17 +290,7 @@ const save = async () => {
         <ElRow :gutter="10">
           <ElCol :span="1.5">
             <BaseButton type="primary" @click="addAction">新增提示词模板</BaseButton>
-            <BaseButton
-              type="danger"
-              @click="
-                async () => {
-                  await delList(getSelections())
-                  getList()
-                }
-              "
-            >
-              批量删除
-            </BaseButton>
+            <BaseButton type="danger" @click="delList(true)"> 批量删除 </BaseButton>
           </ElCol>
         </ElRow>
       </template>
