@@ -107,7 +107,7 @@ async def test_prompt(
             missing_variables=missing_vars
         )
         
-        return SuccessResponse(result)
+        return SuccessResponse(result.model_dump())
     except Exception as e:
         return ErrorResponse(str(e))
 
