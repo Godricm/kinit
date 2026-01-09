@@ -3,6 +3,7 @@ import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   getConversationListApi,
+  createConversationApi,
   getConversationApi,
   delConversationApi,
   chatApi,
@@ -217,18 +218,38 @@ const deleteConversation = async (conversationId: number) => {
 }
 
 // 新建对话
-const newConversation = () => {
-  // 清空当前对话和消息
+const newConversation = async () => {
+  // 如果已选择应用，创建新对话
+  if (selectedAppId.value) {
+    try {
+      const res = await createConversationApi({
+        app_id: selectedAppId.value,
+        title: '新对话'
+      })
+      if (res.code === 200 && res.data) {
+        // 加载新创建的对话
+        await loadConversation(res.data.id)
+        await loadConversations()
+        ElMessage.success('已创建新对话')
+        return
+      } else {
+        ElMessage.error(res.message || '创建对话失败')
+        return
+      }
+    } catch (error: any) {
+      console.error('创建对话失败:', error)
+      ElMessage.error(error.message || '创建对话失败，请重试')
+      return
+    }
+  }
+  
+  // 如果没有选择应用，清空状态并提示
   currentConversation.value = null
   messages.value = []
   inputMessage.value = ''
   streamingContent.value = ''
   currentStreamingMessageId.value = null
-  
-  // 保持应用选择，用户可以直接发送消息
-  // 如果用户想更换应用，可以手动在下拉框中选择
-  
-  ElMessage.success('已切换到新对话，可以开始新的对话了')
+  ElMessage.info('请先选择应用，然后点击"新建对话"创建对话')
 }
 
 // 滚动到底部

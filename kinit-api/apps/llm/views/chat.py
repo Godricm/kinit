@@ -69,6 +69,16 @@ async def chat(
         return SuccessResponse(result)
 
 
+@app.post("/conversations", summary="创建新对话")
+async def create_conversation(
+        data: schemas.ConversationIn,
+        auth: Auth = Depends(AllUserAuth())
+):
+    """创建新对话"""
+    result = await crud.ConversationDal(auth.db).create_data(data, auth.user.id)
+    return SuccessResponse(result)
+
+
 @app.get("/conversations", summary="获取对话列表")
 async def get_conversations(
         params: ConversationParams = Depends(),

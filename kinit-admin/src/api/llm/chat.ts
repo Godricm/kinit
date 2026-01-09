@@ -41,6 +41,11 @@ export const chatApi = (data: ChatRequest): Promise<IResponse<ChatResponse>> => 
   return request.post({ url: '/llm/chat', data: { ...data, stream: false } })
 }
 
+// 创建对话
+export const createConversationApi = (data: { app_id: number; title: string }): Promise<IResponse<Conversation>> => {
+  return request.post({ url: '/llm/conversations', data })
+}
+
 // 获取对话列表
 export const getConversationListApi = (params: any): Promise<IResponse> => {
   return request.get({ url: '/llm/conversations', params })
