@@ -58,30 +58,40 @@ const loadApps = async () => {
 
 // 提取变量（简单的正则匹配，与后端保持一致）
 const extractVariables = (content: string) => {
-  const pattern = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g
-  const variables: string[] = []
-  const seen = new Set<string>()
-  let match
-  while ((match = pattern.exec(content)) !== null) {
-    const varName = match[1]
-    if (!seen.has(varName)) {
-      seen.add(varName)
-      variables.push(varName)
+  try {
+    const pattern = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g
+    const variables: string[] = []
+    const seen = new Set<string>()
+    let match
+    while ((match = pattern.exec(content)) !== null) {
+      const varName = match[1]
+      if (!seen.has(varName)) {
+        seen.add(varName)
+        variables.push(varName)
+      }
     }
+    extractedVariables.value = variables
+    
+    // 确保 testVariables.value 已初始化
+    if (!testVariables.value) {
+      testVariables.value = {}
+    }
+    
+    // 同步到测试变量
+    variables.forEach((v) => {
+      if (!(v in testVariables.value)) {
+        testVariables.value[v] = ''
+      }
+    })
+    // 删除不存在的变量
+    Object.keys(testVariables.value).forEach((v) => {
+      if (!variables.includes(v)) {
+        delete testVariables.value[v]
+      }
+    })
+  } catch (error) {
+    console.error('extractVariables error:', error)
   }
-  extractedVariables.value = variables
-  // 同步到测试变量
-  variables.forEach((v) => {
-    if (!(v in testVariables.value)) {
-      testVariables.value[v] = ''
-    }
-  })
-  // 删除不存在的变量
-  Object.keys(testVariables.value).forEach((v) => {
-    if (!variables.includes(v)) {
-      delete testVariables.value[v]
-    }
-  })
 }
 
 // 测试 Prompt
