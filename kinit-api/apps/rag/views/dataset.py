@@ -275,15 +275,58 @@ async def start_indexing(
     if doc_obj.created_by != auth.user.id and not auth.user.is_superuser:
         return ErrorResponse("无权限操作")
 
-    # 更新状态为 indexing
-    await crud.DocumentDal(auth.db).update_indexing_status(
-        doc_id,
-        status="indexing"
+    # 触发 Celery 后台任务
+    from apps.rag.tasks.indexing import index_document_task
+    task = index_document_task.delay(doc_id)
+
+    return SuccessResponse({
+        'task_id': task.id,
+        'message': '索引任务已启动'
+    })
+
+
+@app.post("/datasets/{dataset_id}/reindex", summary="重建知识库索引")
+async def reindex_dataset(
+    dataset_id: int,
+    auth: Auth = Depends(AllUserAuth())
+):
+    """重建整个知识库的索引"""
+    # 验证知识库是否存在
+    dataset_obj = await crud.DatasetDal(auth.db).get_data(
+        dataset_id,
+        v_schema=None,
+        v_return_none=True
     )
+    if not dataset_obj:
+        return ErrorResponse("知识库不存在")
+    
+    if dataset_obj.created_by != auth.user.id and not auth.user.is_superuser:
+        return ErrorResponse("无权限操作")
 
-    # TODO: 触发 Celery 后台任务进行文档处理和向量化
-    # from apps.rag.tasks.indexing import index_document_task
-    # index_document_task.delay(doc_id)
+    # 触发重建索引任务
+    from apps.rag.tasks.indexing import reindex_dataset_task
+    task = reindex_dataset_task.delay(dataset_id)
 
-    return SuccessResponse(msg="索引任务已启动")
+    return SuccessResponse({
+        'task_id': task.id,
+        'message': '重建索引任务已启动'
+    })
+
+
+@app.get("/tasks/{task_id}/status", summary="查询任务状态")
+async def get_task_status(
+    task_id: str,
+    auth: Auth = Depends(AllUserAuth())
+):
+    """查询 Celery 任务状态"""
+    from celery.result import AsyncResult
+    from core.celery_app import celery_app
+    
+    task_result = AsyncResult(task_id, app=celery_app)
+    
+    return SuccessResponse({
+        'task_id': task_id,
+        'status': task_result.state,
+        'result': task_result.result if task_result.ready() else None
+    })
 
