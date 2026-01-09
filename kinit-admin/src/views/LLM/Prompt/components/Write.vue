@@ -71,12 +71,12 @@ const extractVariables = (content: string) => {
       }
     }
     extractedVariables.value = variables
-    
+
     // 确保 testVariables.value 已初始化
     if (!testVariables.value) {
       testVariables.value = {}
     }
-    
+
     // 同步到测试变量
     variables.forEach((v) => {
       if (!(v in testVariables.value)) {
