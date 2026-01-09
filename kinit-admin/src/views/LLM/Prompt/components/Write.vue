@@ -30,6 +30,11 @@ const testResult = ref<{
 } | null>(null)
 const testLoading = ref(false)
 
+// 格式化变量显示
+const formatVariable = (varName: string) => {
+  return `{{${varName}}}`
+}
+
 // 加载应用列表
 const loadApps = async () => {
   try {
@@ -39,6 +44,12 @@ const loadApps = async () => {
         label: app.name,
         value: app.id
       }))
+
+      // 更新 formSchema 中的 options
+      const appField = formSchema.find((f) => f.field === 'app_id')
+      if (appField && appField.componentProps) {
+        appField.componentProps.options = appOptions.value
+      }
     }
   } catch (error) {
     console.error('加载应用列表失败:', error)
@@ -90,9 +101,7 @@ const handleTest = async () => {
     if (res.code === 200 && res.data) {
       testResult.value = res.data
       if (res.data.missing_variables.length > 0) {
-        ElMessage.warning(
-          `缺少变量: ${res.data.missing_variables.join(', ')}`
-        )
+        ElMessage.warning(`缺少变量: ${res.data.missing_variables.join(', ')}`)
       } else {
         ElMessage.success('测试成功')
       }
@@ -141,7 +150,8 @@ const formSchema = reactive<FormSchema[]>([
     componentProps: {
       type: 'textarea',
       rows: 15,
-      placeholder: '请输入 Prompt 内容，使用 {{variable}} 格式定义变量，例如：你好 {{name}}，今天是 {{date}}',
+      placeholder:
+        '请输入 Prompt 内容，使用 {{variable}} 格式定义变量，例如：你好 {{name}}，今天是 {{date}}',
       style: {
         fontFamily: 'monospace',
         fontSize: '14px'
@@ -173,6 +183,9 @@ const formSchema = reactive<FormSchema[]>([
 watch(
   () => props.currentRow,
   async (currentRow) => {
+    // 每次打开对话框时加载应用列表
+    await loadApps()
+
     if (currentRow) {
       if (currentRow.id) {
         try {
@@ -236,12 +249,7 @@ defineExpose({
 
 <template>
   <div class="prompt-editor">
-    <Form
-      :schema="formSchema"
-      @register="formRegister"
-      class="prompt-form"
-      label-width="120px"
-    />
+    <Form :schema="formSchema" @register="formRegister" class="prompt-form" label-width="120px" />
 
     <ElDivider />
 
@@ -266,7 +274,7 @@ defineExpose({
               :key="varName"
               style="margin-right: 8px; margin-bottom: 8px"
             >
-              {{ `{{${varName}}}` }}
+              {{ formatVariable(varName) }}
             </ElTag>
           </div>
         </div>
@@ -275,11 +283,7 @@ defineExpose({
 
         <!-- 变量值输入 -->
         <div class="variable-inputs">
-          <div
-            v-for="varName in extractedVariables"
-            :key="varName"
-            style="margin-bottom: 12px"
-          >
+          <div v-for="varName in extractedVariables" :key="varName" style="margin-bottom: 12px">
             <label style="display: inline-block; width: 120px; font-weight: 500">
               {{ varName }}:
             </label>
@@ -293,7 +297,7 @@ defineExpose({
         </div>
       </div>
       <div v-else style="color: #909399; text-align: center; padding: 20px">
-        未检测到变量。使用 {{ `{{variable}}` }} 格式定义变量。
+        未检测到变量。使用 {{ formatVariable('variable') }} 格式定义变量。
       </div>
 
       <!-- 测试结果 -->
@@ -327,7 +331,7 @@ defineExpose({
               type="warning"
               style="margin-right: 8px"
             >
-              {{ `{{${varName}}}` }}
+              {{ formatVariable(varName) }}
             </ElTag>
           </div>
         </div>
@@ -357,4 +361,3 @@ defineExpose({
   margin-top: 15px;
 }
 </style>
-

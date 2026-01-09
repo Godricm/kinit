@@ -158,9 +158,9 @@ const tableColumns = reactive<TableColumn[]>([
     width: '80px',
     show: true,
     formatter: (row: any) => {
-      return <ElTag type={row.is_public ? 'success' : 'info'}>
-        {row.is_public ? '公开' : '私有'}
-      </ElTag>
+      return (
+        <ElTag type={row.is_public ? 'success' : 'info'}>{row.is_public ? '公开' : '私有'}</ElTag>
+      )
     }
   },
   {
@@ -231,13 +231,20 @@ const handleEdit = (row: any) => {
 }
 
 const handleDelete = async (row: any) => {
-  await ElMessageBox.confirm('确定要删除该应用吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  })
-  await delList([row.id])
-  getList()
+  try {
+    await ElMessageBox.confirm('确定要删除该应用吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await delList([row.id])
+    getList()
+  } catch (error: any) {
+    // 用户取消删除
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+    }
+  }
 }
 
 const handlePublish = async (row: any) => {
@@ -327,7 +334,12 @@ const save = async () => {
             <BaseButton type="primary" @click="addAction">新增应用</BaseButton>
             <BaseButton
               type="danger"
-              @click="async () => { await delList(getSelections()); getList() }"
+              @click="
+                async () => {
+                  await delList(getSelections())
+                  getList()
+                }
+              "
             >
               批量删除
             </BaseButton>
@@ -348,4 +360,3 @@ const save = async () => {
     </template>
   </Dialog>
 </template>
-

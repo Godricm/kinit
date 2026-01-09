@@ -72,7 +72,7 @@ async def update_provider(
 
 @app.delete("/providers", summary="批量删除提供商")
 async def delete_providers(
-        ids: IdList = Depends(),
+        ids: IdList,
         auth: Auth = Depends(AllUserAuth())
 ):
     """批量删除提供商（软删除）"""

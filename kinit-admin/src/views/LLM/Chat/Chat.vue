@@ -102,7 +102,7 @@ const sendMessage = async () => {
   isSending.value = true
   isStreaming.value = true
   streamingContent.value = ''
-  
+
   try {
     const request: ChatRequest = {
       conversation_id: currentConversation.value?.id,
@@ -129,7 +129,7 @@ const sendMessage = async () => {
       try {
         if (chunk.type === 'message') {
           const parsed = JSON.parse(chunk.value)
-          
+
           if (parsed.content) {
             // 累积内容
             streamingContent.value += parsed.content
@@ -140,16 +140,16 @@ const sendMessage = async () => {
           }
         } else if (chunk.type === 'done') {
           const parsed = JSON.parse(chunk.value)
-          
+
           if (parsed.message_id && currentStreamingMessageId.value !== null) {
             messages.value[currentStreamingMessageId.value].id = parsed.message_id
           }
-          
+
           // 完成
           isStreaming.value = false
           streamingContent.value = ''
           currentStreamingMessageId.value = null
-          
+
           // 更新对话列表
           if (parsed.conversation_id && !currentConversation.value) {
             await loadConversations()
@@ -165,7 +165,7 @@ const sendMessage = async () => {
           } else if (parsed.conversation_id && currentConversation.value) {
             currentConversation.value.id = parsed.conversation_id
           }
-          
+
           break
         } else if (chunk.type === 'error') {
           const parsed = JSON.parse(chunk.value)
@@ -245,7 +245,7 @@ const formatTime = (time: string) => {
 onMounted(async () => {
   await loadApps()
   await loadConversations()
-  
+
   // 如果有 conversation_id 参数，加载该对话
   const conversationId = route.query.conversation_id
   if (conversationId) {
@@ -258,12 +258,21 @@ onMounted(async () => {
   <ContentWrap>
     <div style="display: flex; height: calc(100vh - 180px); gap: 20px">
       <!-- 左侧：对话列表 -->
-      <div style="width: 300px; border-right: 1px solid var(--el-border-color); padding-right: 20px">
-        <div style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center">
+      <div
+        style="width: 300px; border-right: 1px solid var(--el-border-color); padding-right: 20px"
+      >
+        <div
+          style="
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          "
+        >
           <h3 style="margin: 0">对话列表</h3>
           <BaseButton type="primary" size="small" @click="newConversation">新建对话</BaseButton>
         </div>
-        
+
         <div style="margin-bottom: 15px">
           <el-select v-model="selectedAppId" placeholder="选择应用" style="width: 100%">
             <el-option
@@ -274,7 +283,7 @@ onMounted(async () => {
             />
           </el-select>
         </div>
-        
+
         <div style="max-height: calc(100vh - 350px); overflow-y: auto">
           <div
             v-for="conv in conversations"
@@ -289,41 +298,40 @@ onMounted(async () => {
             "
             @click="loadConversation(conv.id)"
           >
-            <div style="font-weight: 500; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+            <div
+              style="
+                font-weight: 500;
+                margin-bottom: 4px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              "
+            >
               {{ conv.title }}
             </div>
             <div style="font-size: 12px; color: #909399">
               {{ formatTime(conv.update_datetime) }}
             </div>
             <div style="margin-top: 8px; text-align: right">
-              <el-button
-                type="danger"
-                size="small"
-                text
-                @click.stop="deleteConversation(conv.id)"
-              >
+              <el-button type="danger" size="small" text @click.stop="deleteConversation(conv.id)">
                 删除
               </el-button>
             </div>
           </div>
         </div>
       </div>
-      
+
       <!-- 右侧：聊天区域 -->
       <div style="flex: 1; display: flex; flex-direction: column">
         <div v-if="!selectedAppId" style="text-align: center; padding: 40px; color: #909399">
           请先选择应用
         </div>
-        
+
         <template v-else>
           <!-- 消息列表 -->
           <el-scrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
             <div style="padding: 20px">
-              <div
-                v-for="(msg, index) in messages"
-                :key="index"
-                style="margin-bottom: 20px"
-              >
+              <div v-for="(msg, index) in messages" :key="index" style="margin-bottom: 20px">
                 <div
                   :style="{
                     display: 'flex',
@@ -336,7 +344,8 @@ onMounted(async () => {
                       maxWidth: '70%',
                       padding: '12px 16px',
                       borderRadius: '8px',
-                      backgroundColor: msg.role === 'user' ? 'var(--el-color-primary)' : 'var(--el-bg-color-page)',
+                      backgroundColor:
+                        msg.role === 'user' ? 'var(--el-color-primary)' : 'var(--el-bg-color-page)',
                       color: msg.role === 'user' ? '#fff' : 'var(--el-text-color-primary)',
                       whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word'
@@ -355,7 +364,7 @@ onMounted(async () => {
                   </div>
                 </div>
               </div>
-              
+
               <div v-if="isStreaming && streamingContent" style="margin-bottom: 20px">
                 <div style="display: flex; justify-content: flex-start">
                   <div
@@ -375,7 +384,7 @@ onMounted(async () => {
               </div>
             </div>
           </el-scrollbar>
-          
+
           <!-- 输入区域 -->
           <div style="border-top: 1px solid var(--el-border-color); padding-top: 20px">
             <div style="display: flex; gap: 10px">
@@ -408,12 +417,13 @@ onMounted(async () => {
 
 <style scoped>
 @keyframes blink {
-  0%, 50% {
+  0%,
+  50% {
     opacity: 1;
   }
-  51%, 100% {
+  51%,
+  100% {
     opacity: 0;
   }
 }
 </style>
-

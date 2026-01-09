@@ -34,7 +34,7 @@ class MessageDal(DalBase):
             "conversation_id": data.conversation_id,
             "role": data.role,
             "content": data.content,
-            "metadata": data.metadata,
+            "meta_info": data.meta_info,
             "token_count": getattr(data, 'token_count', None),
             "model": getattr(data, 'model', None)
         }

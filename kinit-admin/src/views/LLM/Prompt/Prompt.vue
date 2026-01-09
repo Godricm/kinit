@@ -162,7 +162,9 @@ const tableColumns = reactive<TableColumn[]>([
             </ElTag>
           ))}
           {row.variables.length > 3 && (
-            <ElTag size="small" type="info">+{row.variables.length - 3}</ElTag>
+            <ElTag size="small" type="info">
+              +{row.variables.length - 3}
+            </ElTag>
           )}
         </div>
       )
@@ -281,7 +283,12 @@ const save = async () => {
             <BaseButton type="primary" @click="addAction">新增提示词模板</BaseButton>
             <BaseButton
               type="danger"
-              @click="async () => { await delList(getSelections()); getList() }"
+              @click="
+                async () => {
+                  await delList(getSelections())
+                  getList()
+                }
+              "
             >
               批量删除
             </BaseButton>
@@ -302,4 +309,3 @@ const save = async () => {
     </template>
   </Dialog>
 </template>
-

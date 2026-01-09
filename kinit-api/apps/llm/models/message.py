@@ -31,7 +31,7 @@ class Message(BaseModel):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False, comment='角色：user/assistant/system')
     content: Mapped[str] = mapped_column(Text, nullable=False, comment='消息内容')
-    metadata: Mapped[dict | None] = mapped_column(JSON, comment='元数据（JSON格式）')
+    meta_info: Mapped[dict | None] = mapped_column("metadata", JSON, comment='元数据（JSON格式）')
     token_count: Mapped[int | None] = mapped_column(Integer, comment='Token数量')
     model: Mapped[str | None] = mapped_column(String(255), comment='使用的模型')
     

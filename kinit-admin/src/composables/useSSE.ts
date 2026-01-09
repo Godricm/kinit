@@ -29,14 +29,14 @@ export function useSSE(url: string, options: SSEOptions = {}) {
       // 或者使用 fetch API + ReadableStream
       const authStore = useAuthStoreWithOut()
       const token = authStore.getToken
-      
+
       // 构建带 token 的 URL（如果后端支持从 query 参数读取 token）
       let finalUrl = url
       if (token && !url.includes('token=')) {
         const separator = url.includes('?') ? '&' : '?'
         finalUrl = `${url}${separator}token=${encodeURIComponent(token)}`
       }
-      
+
       const es = new EventSource(finalUrl)
       eventSource.value = es
 
@@ -131,7 +131,7 @@ export async function* fetchSSE(url: string, options: RequestInit = {}) {
   // 获取 base URL
   const baseURL = import.meta.env.VITE_API_URL || '/api'
   const finalUrl = url.startsWith('http') ? url : `${baseURL}${url}`
-  
+
   const response = await fetch(finalUrl, {
     ...options,
     method: options.method || 'POST',
@@ -167,7 +167,7 @@ export async function* fetchSSE(url: string, options: RequestInit = {}) {
 
       for (const line of lines) {
         const trimmedLine = line.trim()
-        
+
         if (trimmedLine.startsWith('event: ')) {
           currentEvent = trimmedLine.slice(7).trim()
         } else if (trimmedLine.startsWith('data: ')) {
@@ -182,7 +182,7 @@ export async function* fetchSSE(url: string, options: RequestInit = {}) {
         }
       }
     }
-    
+
     // 处理剩余的 buffer
     if (buffer.trim()) {
       const trimmedLine = buffer.trim()
@@ -195,4 +195,3 @@ export async function* fetchSSE(url: string, options: RequestInit = {}) {
     reader.releaseLock()
   }
 }
-

@@ -11,7 +11,7 @@ from typing import AsyncIterator, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from core.model_runtime import LLMClient, Message as LLMMessage, OpenAIClient, AnthropicClient
 from .. import crud, models
-from ..schemas import chat, conversation, message as message_schema
+from ..schemas import chat, conversation
 from ..utils.encryption import get_encrypter
 from core.exception import CustomException
 from utils import status
@@ -103,7 +103,7 @@ class ChatService:
         
         # 保存用户消息
         user_msg = await crud.MessageDal(self.db).create_data(
-            message_schema.MessageIn(
+            conversation.MessageIn(
                 conversation_id=request.conversation_id,
                 role="user",
                 content=request.message
@@ -185,7 +185,7 @@ class ChatService:
         
         # 保存助手消息
         assistant_msg = await crud.MessageDal(self.db).create_data(
-            message_schema.MessageIn(
+            conversation.MessageIn(
                 conversation_id=request.conversation_id,
                 role="assistant",
                 content=accumulated_content,

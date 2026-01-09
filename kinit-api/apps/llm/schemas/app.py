@@ -13,6 +13,8 @@ from typing import Any
 
 class LLMAppConfig(BaseModel):
     """应用配置（JSON格式）"""
+    model_config = ConfigDict(protected_namespaces=())
+    
     provider_id: int | None = Field(None, description="提供商ID")
     model_id: str | None = Field(None, description="模型ID")
     temperature: float | None = Field(None, description="温度参数")

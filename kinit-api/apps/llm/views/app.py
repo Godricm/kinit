@@ -52,7 +52,10 @@ async def get_app(
         auth: Auth = Depends(AllUserAuth())
 ):
     """获取应用详情"""
-    result = await crud.AppDal(auth.db).get_data(data_id)
+    result = await crud.AppDal(auth.db).get_data(
+        data_id,
+        v_schema=schemas.LLMAppOut
+    )
     return SuccessResponse(result)
 
 
@@ -69,7 +72,7 @@ async def update_app(
 
 @app.delete("/apps", summary="批量删除应用")
 async def delete_apps(
-        ids: IdList = Depends(),
+        ids: IdList,
         auth: Auth = Depends(AllUserAuth())
 ):
     """批量删除应用（软删除）"""

@@ -39,8 +39,21 @@ const { tableRegister, tableState, tableMethods } = useTable({
     }
   },
   fetchDelApi: async (value) => {
-    const res = await delProviderApi({ ids: value })
-    return res.code === 200
+    try {
+      // value 可能是数组或单个值
+      const ids = Array.isArray(value) ? value : [value]
+      const res = await delProviderApi({ ids: ids as number[] })
+      if (res && res.code === 200) {
+        return true
+      } else {
+        ElMessage.error(res?.message || '删除失败')
+        return false
+      }
+    } catch (error: any) {
+      console.error('删除失败:', error)
+      ElMessage.error(error?.message || '删除失败')
+      return false
+    }
   }
 })
 
@@ -128,9 +141,7 @@ const tableColumns = reactive<TableColumn[]>([
     show: true,
     formatter: (row: any) => {
       return (
-        <ElTag type={row.is_valid ? 'success' : 'danger'}>
-          {row.is_valid ? '有效' : '无效'}
-        </ElTag>
+        <ElTag type={row.is_valid ? 'success' : 'danger'}>{row.is_valid ? '有效' : '无效'}</ElTag>
       )
     }
   },
@@ -163,7 +174,12 @@ const tableColumns = reactive<TableColumn[]>([
             <BaseButton type="primary" link onClick={() => handleTest(data.row)}>
               测试连接
             </BaseButton>
-            <BaseButton type="danger" link onClick={() => handleDelete(data.row)}>
+            <BaseButton
+              type="danger"
+              link
+              loading={delLoading.value}
+              onClick={() => handleDelete(data.row)}
+            >
               删除
             </BaseButton>
           </>
@@ -194,14 +210,23 @@ const handleEdit = (row: any) => {
   dialogVisible.value = true
 }
 
+const delLoading = ref(false)
+
+const delData = async (row?: any) => {
+  delLoading.value = true
+  if (row) {
+    await delList(true, [row.id]).finally(() => {
+      delLoading.value = false
+    })
+  } else {
+    await delList(true).finally(() => {
+      delLoading.value = false
+    })
+  }
+}
+
 const handleDelete = async (row: any) => {
-  await ElMessageBox.confirm('确定要删除该提供商吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  })
-  await delList([row.id])
-  getList()
+  await delData(row)
 }
 
 const handleTest = async (row: any) => {
@@ -266,12 +291,7 @@ const save = async () => {
         <ElRow :gutter="10">
           <ElCol :span="1.5">
             <BaseButton type="primary" @click="addAction">新增提供商</BaseButton>
-            <BaseButton
-              type="danger"
-              @click="async () => { await delList(getSelections()); getList() }"
-            >
-              批量删除
-            </BaseButton>
+            <BaseButton type="danger" @click="delData(null)">批量删除</BaseButton>
           </ElCol>
         </ElRow>
       </template>
@@ -289,4 +309,3 @@ const save = async () => {
     </template>
   </Dialog>
 </template>
-

@@ -53,4 +53,3 @@ export const publishAppApi = (dataId: number): Promise<IResponse> => {
 export const archiveAppApi = (dataId: number): Promise<IResponse> => {
   return request.post({ url: `/llm/apps/${dataId}/archive` })
 }
-

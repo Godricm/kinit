@@ -54,7 +54,7 @@ async def create_user(data: schemas.UserIn, auth: Auth = Depends(FullAdminAuth(p
 
 
 @app.delete("/users", summary="批量删除用户", description="软删除，删除后清空所关联的角色")
-async def delete_users(ids: IdList = Depends(), auth: Auth = Depends(FullAdminAuth(permissions=["auth.user.delete"]))):
+async def delete_users(ids: IdList, auth: Auth = Depends(FullAdminAuth(permissions=["auth.user.delete"]))):
     if auth.user.id in ids.ids:
         return ErrorResponse("不能删除当前登录用户")
     elif 1 in ids.ids:
@@ -127,7 +127,7 @@ async def post_import_users(file: UploadFile, auth: Auth = Depends(FullAdminAuth
 @app.post("/users/init/password/send/sms", summary="初始化所选用户密码并发送通知短信")
 async def post_users_init_password(
         request: Request,
-        ids: IdList = Depends(),
+        ids: IdList,
         auth: Auth = Depends(FullAdminAuth(permissions=["auth.user.reset"])),
         rd: Redis = Depends(redis_getter)
 ):
@@ -137,7 +137,7 @@ async def post_users_init_password(
 @app.post("/users/init/password/send/email", summary="初始化所选用户密码并发送通知邮件")
 async def post_users_init_password_send_email(
         request: Request,
-        ids: IdList = Depends(),
+        ids: IdList,
         auth: Auth = Depends(FullAdminAuth(permissions=["auth.user.reset"])),
         rd: Redis = Depends(redis_getter)
 ):
@@ -168,7 +168,7 @@ async def create_role(role: schemas.RoleIn, auth: Auth = Depends(FullAdminAuth(p
 
 
 @app.delete("/roles", summary="批量删除角色", description="硬删除, 如果存在用户关联则无法删除")
-async def delete_roles(ids: IdList = Depends(), auth: Auth = Depends(FullAdminAuth(permissions=["auth.role.delete"]))):
+async def delete_roles(ids: IdList, auth: Auth = Depends(FullAdminAuth(permissions=["auth.role.delete"]))):
     if 1 in ids.ids:
         return ErrorResponse("不能删除管理员角色")
     await crud.RoleDal(auth.db).delete_datas(ids.ids, v_soft=False)
@@ -232,7 +232,7 @@ async def create_menu(menu: schemas.Menu, auth: Auth = Depends(FullAdminAuth(per
 
 
 @app.delete("/menus", summary="批量删除菜单", description="硬删除, 如果存在角色关联则无法删除")
-async def delete_menus(ids: IdList = Depends(), auth: Auth = Depends(FullAdminAuth(permissions=["auth.menu.delete"]))):
+async def delete_menus(ids: IdList, auth: Auth = Depends(FullAdminAuth(permissions=["auth.menu.delete"]))):
     await crud.MenuDal(auth.db).delete_datas(ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 
@@ -293,7 +293,7 @@ async def create_dept(data: schemas.Dept, auth: Auth = Depends(FullAdminAuth()))
 
 
 @app.delete("/depts", summary="批量删除部门", description="硬删除, 如果存在用户关联则无法删除")
-async def delete_depts(ids: IdList = Depends(), auth: Auth = Depends(FullAdminAuth())):
+async def delete_depts(ids: IdList, auth: Auth = Depends(FullAdminAuth())):
     await crud.DeptDal(auth.db).delete_datas(ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 

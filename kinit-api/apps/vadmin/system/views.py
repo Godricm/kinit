@@ -42,7 +42,7 @@ async def create_dict_types(data: schemas.DictType, auth: Auth = Depends(AllUser
 
 
 @app.delete("/dict/types", summary="批量删除字典类型")
-async def delete_dict_types(ids: IdList = Depends(), auth: Auth = Depends(AllUserAuth())):
+async def delete_dict_types(ids: IdList, auth: Auth = Depends(AllUserAuth())):
     await crud.DictTypeDal(auth.db).delete_datas(ids=ids.ids)
     return SuccessResponse("删除成功")
 
@@ -87,7 +87,7 @@ async def get_dict_details(params: DictDetailParams = Depends(), auth: Auth = De
 
 
 @app.delete("/dict/details", summary="批量删除字典元素", description="硬删除")
-async def delete_dict_details(ids: IdList = Depends(), auth: Auth = Depends(AllUserAuth())):
+async def delete_dict_details(ids: IdList, auth: Auth = Depends(AllUserAuth())):
     await crud.DictDetailsDal(auth.db).delete_datas(ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 

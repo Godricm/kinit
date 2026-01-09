@@ -11,6 +11,7 @@
 """
 
 from fastapi import Body
+from pydantic import BaseModel, Field
 import copy
 
 
@@ -54,9 +55,8 @@ class Paging(QueryParams):
         self.v_order_field = v_order_field
 
 
-class IdList:
+class IdList(BaseModel):
     """
     id 列表
     """
-    def __init__(self, ids: list[int] = Body(..., title="ID 列表")):
-        self.ids = ids
+    ids: list[int] = Field(..., title="ID 列表", description="ID列表")

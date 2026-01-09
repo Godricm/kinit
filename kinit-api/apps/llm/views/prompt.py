@@ -67,7 +67,7 @@ async def update_prompt(
 
 @app.delete("/prompts", summary="批量删除提示词模板")
 async def delete_prompts(
-        ids: IdList = Depends(),
+        ids: IdList,
         auth: Auth = Depends(AllUserAuth())
 ):
     """批量删除提示词模板（软删除）"""

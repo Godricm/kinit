@@ -55,4 +55,3 @@ export const getConversationApi = (dataId: number): Promise<IResponse<Conversati
 export const delConversationApi = (data: { ids: number[] }): Promise<IResponse> => {
   return request.delete({ url: '/llm/conversations', data })
 }
-

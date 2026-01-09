@@ -57,4 +57,3 @@ export const renderPromptApi = (
 ): Promise<IResponse> => {
   return request.post({ url: `/llm/prompts/${dataId}/render`, data: variables })
 }
-

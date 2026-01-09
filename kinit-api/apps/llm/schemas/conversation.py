@@ -48,7 +48,7 @@ class MessageBase(BaseModel):
     conversation_id: int
     role: str
     content: str
-    metadata: dict | None = None
+    meta_info: dict | None = None
 
 
 class MessageIn(MessageBase):

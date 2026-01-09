@@ -223,12 +223,7 @@ defineExpose({
 </script>
 
 <template>
-  <Form
-    :schema="formSchema"
-    @register="formRegister"
-    class="provider-form"
-    label-width="120px"
-  >
+  <Form :schema="formSchema" @register="formRegister" class="provider-form" label-width="120px">
     <template #config>
       <div style="margin-top: 10px">
         <BaseButton type="primary" :loading="testLoading" @click="testConfig">
@@ -247,4 +242,3 @@ defineExpose({
   padding: 20px 0;
 }
 </style>
-

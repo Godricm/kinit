@@ -49,7 +49,7 @@ async def create_issue_category(data: schemas.IssueCategory, auth: Auth = Depend
 
 
 @app.delete("/issue/categorys", summary="批量删除类别", description="硬删除")
-async def delete_issue_categorys(ids: IdList = Depends(), auth: Auth = Depends(AllUserAuth())):
+async def delete_issue_categorys(ids: IdList, auth: Auth = Depends(AllUserAuth())):
     await crud.IssueCategoryDal(auth.db).delete_datas(ids=ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 
@@ -104,7 +104,7 @@ async def create_issue(data: schemas.Issue, auth: Auth = Depends(AllUserAuth()))
 
 
 @app.delete("/issues", summary="批量删除问题", description="硬删除")
-async def delete_issues(ids: IdList = Depends(), auth: Auth = Depends(AllUserAuth())):
+async def delete_issues(ids: IdList, auth: Auth = Depends(AllUserAuth())):
     await crud.IssueDal(auth.db).delete_datas(ids=ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 

@@ -50,7 +50,7 @@ async def create_images(file: UploadFile, auth: Auth = Depends(FullAdminAuth()))
 
 
 @app.delete("/images", summary="删除图片", description="硬删除")
-async def delete_images(ids: IdList = Depends(), auth: Auth = Depends(FullAdminAuth())):
+async def delete_images(ids: IdList, auth: Auth = Depends(FullAdminAuth())):
     await crud.ImagesDal(auth.db).delete_datas(ids.ids, v_soft=False)
     return SuccessResponse("删除成功")
 

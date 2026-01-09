@@ -97,8 +97,10 @@ service.interceptors.response.use(
         authStore.setRefreshToken(res.data.refresh_token)
         ElMessage.error('操作失败，请重试')
       })
+      return Promise.reject(new Error(message))
     } else {
       ElMessage.error(message)
+      return Promise.reject(new Error(message))
     }
   },
   (error: AxiosError) => {

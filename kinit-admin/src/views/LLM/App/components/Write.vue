@@ -24,12 +24,18 @@ const providerOptions = ref<Array<{ label: string; value: number }>>([])
 // 加载提供商列表
 const loadProviders = async () => {
   try {
-    const res = await getProviderListApi({ page: 1, limit: 100, is_valid: true })
+    const res = await getProviderListApi({ page: 1, limit: 100 })
     if (res.code === 200 && res.data) {
       providerOptions.value = res.data.map((p: any) => ({
         label: `${p.name} (${p.type})`,
         value: p.id
       }))
+
+      // 更新 formSchema 中的 options
+      const providerField = formSchema.find((f) => f.field === 'config.provider_id')
+      if (providerField && providerField.componentProps) {
+        providerField.componentProps.options = providerOptions.value
+      }
     }
   } catch (error) {
     console.error('加载提供商列表失败:', error)
@@ -176,6 +182,9 @@ const formSchema = reactive<FormSchema[]>([
 watch(
   () => props.currentRow,
   async (currentRow) => {
+    // 每次打开对话框时加载提供商列表
+    await loadProviders()
+
     if (currentRow) {
       // 如果是编辑，需要获取完整数据
       if (currentRow.id) {
@@ -243,12 +252,7 @@ defineExpose({
 </script>
 
 <template>
-  <Form
-    :schema="formSchema"
-    @register="formRegister"
-    class="app-form"
-    label-width="120px"
-  />
+  <Form :schema="formSchema" @register="formRegister" class="app-form" label-width="120px" />
 </template>
 
 <style scoped>
@@ -256,4 +260,3 @@ defineExpose({
   padding: 20px 0;
 }
 </style>
-
