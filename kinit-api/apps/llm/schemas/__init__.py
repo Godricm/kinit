@@ -8,6 +8,7 @@
 
 from .provider import *
 from .app import *
+from .prompt import *
 
 
 
