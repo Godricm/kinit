@@ -64,6 +64,18 @@ MINIO_CONFIG = {
 STORAGE_TYPE = "minio"  # 或 "local" 或 "oss"
 
 """
+Qdrant 向量数据库配置
+"""
+QDRANT_HOST = "177.8.0.9"
+QDRANT_PORT = 6333
+
+"""
+OpenAI API 配置（用于 Embedding）
+"""
+OPENAI_API_KEY = None  # 从环境变量获取或手动设置
+OPENAI_BASE_URL = None  # 可选，用于自定义 API 端点
+
+"""
 获取IP地址归属地
 文档：https://user.ip138.com/ip/doc
 """

@@ -275,12 +275,40 @@ async def start_indexing(
     if doc_obj.created_by != auth.user.id and not auth.user.is_superuser:
         return ErrorResponse("无权限操作")
 
+    # 获取知识库信息（用于获取 embedding 配置）
+    dataset_obj = await crud.DatasetDal(auth.db).get_data(
+        doc_obj.dataset_id,
+        v_schema=None,
+        v_return_none=True
+    )
+    if not dataset_obj:
+        return ErrorResponse("知识库不存在")
+
+    # 更新状态为 indexing
+    await crud.DocumentDal(auth.db).update_indexing_status(
+        doc_id,
+        status="indexing"
+    )
+
     # 触发 Celery 后台任务
     from apps.rag.tasks.indexing import index_document_task
-    task = index_document_task.delay(doc_id)
+    from application import settings
+    
+    # 获取 embedding 配置（可以从知识库或环境变量获取）
+    embedding_provider = dataset_obj.embedding_model_provider or "openai"
+    embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
+    
+    # 异步触发任务
+    task = index_document_task.delay(
+        document_id=doc_id,
+        embedding_provider=embedding_provider,
+        embedding_api_key=embedding_api_key
+    )
 
     return SuccessResponse({
         'task_id': task.id,
+        'document_id': doc_id,
+        'status': 'indexing',
         'message': '索引任务已启动'
     })
 
