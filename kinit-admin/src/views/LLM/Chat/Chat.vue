@@ -1,4 +1,4 @@
-<script setup lang="tsx">
+<script setup lang="ts">
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -13,7 +13,15 @@ import {
 } from '@/api/llm/chat'
 import { getAppListApi } from '@/api/llm/app'
 import { fetchSSE } from '@/composables/useSSE'
-import { ElMessage, ElScrollbar, ElLink } from 'element-plus'
+import {
+  ElMessage,
+  ElScrollbar,
+  ElLink,
+  ElSelect,
+  ElOption,
+  ElButton,
+  ElInput
+} from 'element-plus'
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { useI18n } from '@/hooks/web/useI18n'
@@ -330,7 +338,7 @@ onMounted(async () => {
           <div style="font-weight: 500; margin-bottom: 8px; color: var(--el-text-color-primary)">
             选择应用 <span style="color: #f56c6c">*</span>
           </div>
-          <el-select
+          <ElSelect
             v-model="selectedAppId"
             :placeholder="appOptions.length === 0 ? '暂无可用应用' : '请选择应用'"
             style="width: 100%"
@@ -339,15 +347,13 @@ onMounted(async () => {
             :disabled="appOptions.length === 0"
             no-data-text="暂无可用应用"
           >
-            <el-option
+            <ElOption
               v-for="app in appOptions"
               :key="app.value"
               :label="app.label"
               :value="app.value"
-            >
-              <span>{{ app.label }}</span>
-            </el-option>
-          </el-select>
+            />
+          </ElSelect>
           <div
             v-if="appOptions.length === 0"
             style="margin-top: 8px; font-size: 12px; color: #909399; line-height: 1.6"
@@ -416,9 +422,9 @@ onMounted(async () => {
               {{ formatTime(conv.update_datetime) }}
             </div>
             <div style="margin-top: 8px; text-align: right">
-              <el-button type="danger" size="small" text @click.stop="deleteConversation(conv.id)">
+              <ElButton type="danger" size="small" text @click.stop="deleteConversation(conv.id)">
                 删除
-              </el-button>
+              </ElButton>
             </div>
           </div>
         </div>
@@ -432,7 +438,7 @@ onMounted(async () => {
 
         <template v-else>
           <!-- 消息列表 -->
-          <el-scrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
+          <ElScrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
             <div style="padding: 20px">
               <div
                 v-for="(msg, index) in messages"
@@ -490,12 +496,12 @@ onMounted(async () => {
                 </div>
               </div>
             </div>
-          </el-scrollbar>
+          </ElScrollbar>
 
           <!-- 输入区域 -->
           <div style="border-top: 1px solid var(--el-border-color); padding-top: 20px">
             <div style="display: flex; gap: 10px">
-              <el-input
+              <ElInput
                 v-model="inputMessage"
                 type="textarea"
                 :rows="3"
