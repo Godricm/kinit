@@ -9,6 +9,8 @@ from .provider import LLMProvider
 from .model import LLMModel
 from .app import LLMApp
 from .prompt import PromptTemplate
+from .conversation import Conversation
+from .message import Message
 
-__all__ = ["LLMProvider", "LLMModel", "LLMApp", "PromptTemplate"]
+__all__ = ["LLMProvider", "LLMModel", "LLMApp", "PromptTemplate", "Conversation", "Message"]
 
