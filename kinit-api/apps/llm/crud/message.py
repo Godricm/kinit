@@ -48,7 +48,7 @@ class MessageDal(DalBase):
         limit: int = 100
     ) -> List[schemas.MessageOut]:
         """获取对话的所有消息"""
-        datas, _ = await self.get_datas(
+        datas = await self.get_datas(
             conversation_id=conversation_id,
             limit=limit,
             v_order='desc',
