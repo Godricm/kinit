@@ -13,7 +13,7 @@ import {
 } from '@/api/llm/chat'
 import { getAppListApi } from '@/api/llm/app'
 import { fetchSSE } from '@/composables/useSSE'
-import { ElMessage, ElScrollbar } from 'element-plus'
+import { ElMessage, ElScrollbar, ElLink } from 'element-plus'
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { useI18n } from '@/hooks/web/useI18n'
@@ -328,27 +328,43 @@ onMounted(async () => {
       >
         <div style="margin-bottom: 15px">
           <div style="font-weight: 500; margin-bottom: 8px; color: var(--el-text-color-primary)">
-            选择应用
+            选择应用 <span style="color: #f56c6c">*</span>
           </div>
           <el-select
             v-model="selectedAppId"
-            placeholder="请选择应用（必选）"
+            :placeholder="appOptions.length === 0 ? '暂无可用应用' : '请选择应用'"
             style="width: 100%"
             filterable
             clearable
+            :disabled="appOptions.length === 0"
+            no-data-text="暂无可用应用"
           >
             <el-option
               v-for="app in appOptions"
               :key="app.value"
               :label="app.label"
               :value="app.value"
-            />
+            >
+              <span>{{ app.label }}</span>
+            </el-option>
           </el-select>
           <div
             v-if="appOptions.length === 0"
-            style="margin-top: 8px; font-size: 12px; color: #909399"
+            style="margin-top: 8px; font-size: 12px; color: #909399; line-height: 1.6"
           >
-            暂无可用应用，请先前往"应用管理"创建应用
+            <div>⚠️ 暂无可用应用</div>
+            <div style="margin-top: 4px">
+              请先前往
+              <ElLink
+                type="primary"
+                :underline="false"
+                @click="router.push('/llm/app')"
+                style="font-size: 12px; cursor: pointer"
+              >
+                「应用管理」
+              </ElLink>
+              创建应用
+            </div>
           </div>
         </div>
 
