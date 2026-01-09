@@ -38,15 +38,16 @@ const currentStreamingMessageId = ref<number | null>(null)
 const loadApps = async () => {
   try {
     const res = await getAppListApi({ page: 1, limit: 100, status: 'published' })
-    if (res.code === 200 && res.data) {
-      appOptions.value = (res.data as any[]).map((app: any) => ({
+    if (res && res.code === 200) {
+      const dataList = Array.isArray(res.data) ? res.data : []
+      appOptions.value = dataList.map((app: any) => ({
         label: app.name,
         value: app.id
       }))
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('加载应用列表失败:', error)
-    ElMessage.error('加载应用列表失败')
+    ElMessage.error(error.message || '加载应用列表失败')
   }
 }
 
@@ -54,12 +55,13 @@ const loadApps = async () => {
 const loadConversations = async () => {
   try {
     const res = await getConversationListApi({ page: 1, limit: 50 })
-    if (res.code === 200 && res.data) {
-      conversations.value = (res.data as Conversation[]) || []
+    if (res && res.code === 200) {
+      const dataList = Array.isArray(res.data) ? res.data : []
+      conversations.value = dataList
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('加载对话列表失败:', error)
-    ElMessage.error('加载对话列表失败')
+    ElMessage.error(error.message || '加载对话列表失败')
   }
 }
 
@@ -125,67 +127,82 @@ const sendMessage = async () => {
     scrollToBottom()
 
     // 使用 fetchSSE 处理流式响应
-    for await (const chunk of fetchSSE('/llm/chat', {
-      method: 'POST',
-      body: JSON.stringify(request)
-    })) {
-      try {
-        if (chunk.type === 'message') {
-          const parsed = JSON.parse(chunk.value)
+    try {
+      for await (const chunk of fetchSSE('/llm/chat', {
+        method: 'POST',
+        body: JSON.stringify(request)
+      })) {
+        try {
+          // 解析 JSON 数据
+          let parsed: any = {}
+          try {
+            parsed = JSON.parse(chunk.value)
+          } catch (parseError) {
+            // 如果不是 JSON，可能是纯文本
+            console.warn('Failed to parse SSE data as JSON:', chunk.value)
+            continue
+          }
 
-          if (parsed.content) {
-            // 累积内容
-            streamingContent.value += parsed.content
-            if (currentStreamingMessageId.value !== null) {
-              messages.value[currentStreamingMessageId.value].content = streamingContent.value
-              scrollToBottom()
+          // 处理不同类型的 SSE 事件
+          if (chunk.type === 'message' || !chunk.type || chunk.type === '') {
+            // 消息内容流
+            if (parsed.content !== undefined) {
+              streamingContent.value += parsed.content
+              if (currentStreamingMessageId.value !== null) {
+                messages.value[currentStreamingMessageId.value].content = streamingContent.value
+                scrollToBottom()
+              }
             }
-          }
-        } else if (chunk.type === 'done') {
-          const parsed = JSON.parse(chunk.value)
+          } else if (chunk.type === 'done') {
+            // 流式响应完成
+            if (parsed.message_id && currentStreamingMessageId.value !== null) {
+              messages.value[currentStreamingMessageId.value].id = parsed.message_id
+            }
 
-          if (parsed.message_id && currentStreamingMessageId.value !== null) {
-            messages.value[currentStreamingMessageId.value].id = parsed.message_id
-          }
+            // 更新对话信息
+            if (parsed.conversation_id) {
+              if (!currentConversation.value) {
+                // 创建新对话
+                currentConversation.value = {
+                  id: parsed.conversation_id,
+                  app_id: selectedAppId.value!,
+                  user_id: 0,
+                  title: messageText.substring(0, 50),
+                  last_message_id: parsed.message_id || null,
+                  create_datetime: new Date().toISOString(),
+                  update_datetime: new Date().toISOString()
+                } as Conversation
+                await loadConversations()
+              } else {
+                // 更新现有对话
+                currentConversation.value.id = parsed.conversation_id
+                if (parsed.message_id) {
+                  currentConversation.value.last_message_id = parsed.message_id
+                }
+              }
+            }
 
-          // 完成
-          isStreaming.value = false
-          streamingContent.value = ''
-          currentStreamingMessageId.value = null
-
-          // 更新对话列表
-          if (parsed.conversation_id && !currentConversation.value) {
-            await loadConversations()
-            currentConversation.value = {
-              id: parsed.conversation_id,
-              app_id: selectedAppId.value,
-              user_id: 0,
-              title: messageText.substring(0, 50),
-              last_message_id: parsed.message_id,
-              create_datetime: new Date().toISOString(),
-              update_datetime: new Date().toISOString()
-            } as Conversation
-          } else if (parsed.conversation_id && currentConversation.value) {
-            currentConversation.value.id = parsed.conversation_id
+            // 完成流式响应
+            isStreaming.value = false
+            streamingContent.value = ''
+            currentStreamingMessageId.value = null
+            break
+          } else if (chunk.type === 'error') {
+            // 错误响应
+            throw new Error(parsed.error || parsed.message || '请求失败')
           }
-
-          break
-        } else if (chunk.type === 'error') {
-          const parsed = JSON.parse(chunk.value)
-          throw new Error(parsed.error || '请求失败')
-        }
-      } catch (e: any) {
-        // 解析失败，可能是纯文本内容
-        if (chunk.type === 'message' && chunk.value) {
-          streamingContent.value += chunk.value
-          if (currentStreamingMessageId.value !== null) {
-            messages.value[currentStreamingMessageId.value].content = streamingContent.value
-            scrollToBottom()
+        } catch (chunkError: any) {
+          console.error('Error processing SSE chunk:', chunkError)
+          // 如果是 done 或 error 事件，抛出错误
+          if (chunk.type === 'error' || chunk.type === 'done') {
+            throw chunkError
           }
-        } else {
-          throw e
+          // 否则继续处理下一个 chunk
         }
       }
+    } catch (sseError: any) {
+      console.error('SSE stream error:', sseError)
+      throw sseError
     }
   } catch (error: any) {
     ElMessage.error(error.message || '发送消息失败')
@@ -362,7 +379,11 @@ onMounted(async () => {
           <!-- 消息列表 -->
           <el-scrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
             <div style="padding: 20px">
-              <div v-for="(msg, index) in messages" :key="msg.id || `msg-${index}`" style="margin-bottom: 20px">
+              <div
+                v-for="(msg, index) in messages"
+                :key="msg.id || `msg-${index}`"
+                style="margin-bottom: 20px"
+              >
                 <div
                   :style="{
                     display: 'flex',

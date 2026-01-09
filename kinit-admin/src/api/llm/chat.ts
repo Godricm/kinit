@@ -42,9 +42,10 @@ export const chatApi = (data: ChatRequest): Promise<IResponse<ChatResponse>> => 
 }
 
 // 创建对话
-export const createConversationApi = (
-  data: { app_id: number; title: string }
-): Promise<IResponse<Conversation>> => {
+export const createConversationApi = (data: {
+  app_id: number
+  title: string
+}): Promise<IResponse<Conversation>> => {
   return request.post({ url: '/llm/conversations', data })
 }
 
