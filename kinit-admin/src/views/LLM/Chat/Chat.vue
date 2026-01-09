@@ -218,9 +218,17 @@ const deleteConversation = async (conversationId: number) => {
 
 // 新建对话
 const newConversation = () => {
+  // 清空当前对话和消息
   currentConversation.value = null
   messages.value = []
   inputMessage.value = ''
+  streamingContent.value = ''
+  currentStreamingMessageId.value = null
+  
+  // 保持应用选择，用户可以直接发送消息
+  // 如果用户想更换应用，可以手动在下拉框中选择
+  
+  ElMessage.success('已切换到新对话，可以开始新的对话了')
 }
 
 // 滚动到底部
