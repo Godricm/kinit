@@ -237,12 +237,14 @@ const handleDelete = async (row: any) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await delList([row.id])
+    await delList(false, [row.id], false)
+    ElMessage.success('删除成功')
     getList()
   } catch (error: any) {
     // 用户取消删除
     if (error !== 'cancel') {
       console.error('删除失败:', error)
+      ElMessage.error('删除失败')
     }
   }
 }
@@ -332,17 +334,7 @@ const save = async () => {
         <ElRow :gutter="10">
           <ElCol :span="1.5">
             <BaseButton type="primary" @click="addAction">新增应用</BaseButton>
-            <BaseButton
-              type="danger"
-              @click="
-                async () => {
-                  await delList(getSelections())
-                  getList()
-                }
-              "
-            >
-              批量删除
-            </BaseButton>
+            <BaseButton type="danger" @click="delList(true)"> 批量删除 </BaseButton>
           </ElCol>
         </ElRow>
       </template>
