@@ -235,7 +235,8 @@ const handleDelete = async (row: any) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await delList(false, [row.id], false)
+    // 确保 id 是整数类型
+    await delList(false, [Number(row.id)], false)
     ElMessage.success('删除成功')
     getList()
   } catch (error: any) {
