@@ -330,7 +330,12 @@ onMounted(async () => {
         </div>
 
         <div style="margin-bottom: 15px">
-          <el-select v-model="selectedAppId" placeholder="选择应用" style="width: 100%">
+          <el-select
+            v-model="selectedAppId"
+            placeholder="请选择应用"
+            style="width: 100%"
+            filterable
+          >
             <el-option
               v-for="app in appOptions"
               :key="app.value"
@@ -338,6 +343,9 @@ onMounted(async () => {
               :value="app.value"
             />
           </el-select>
+          <div v-if="appOptions.length === 0" style="margin-top: 8px; font-size: 12px; color: #909399">
+            暂无可用应用，请先前往"应用管理"创建应用
+          </div>
         </div>
 
         <div style="max-height: calc(100vh - 350px); overflow-y: auto">
