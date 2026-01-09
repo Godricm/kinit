@@ -39,15 +39,24 @@ const loadApps = async () => {
   try {
     // 加载所有应用，不限制状态（可以在所有状态的应用中选择）
     const res = await getAppListApi({ page: 1, limit: 100 })
+    console.log('应用列表 API 返回:', res)
+
     if (res && res.code === 200) {
+      // 后端返回的数据格式：{ code: 200, data: [...], count: ... }
       const dataList = Array.isArray(res.data) ? res.data : []
+      console.log('解析后的应用列表:', dataList)
+
       appOptions.value = dataList.map((app: any) => ({
-        label: app.name,
+        label: `${app.name}${app.status ? ` (${app.status})` : ''}`,
         value: app.id
       }))
 
+      console.log('应用选项:', appOptions.value)
+
       if (appOptions.value.length === 0) {
-        ElMessage.warning('暂无可用应用，请先创建应用')
+        ElMessage.warning('暂无可用应用，请先前往"应用管理"创建应用')
+      } else {
+        console.log(`成功加载 ${appOptions.value.length} 个应用`)
       }
     } else {
       console.warn('加载应用列表返回异常:', res)
