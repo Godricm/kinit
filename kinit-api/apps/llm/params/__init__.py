@@ -7,6 +7,7 @@
 # @desc           : LLM Params 模块
 
 from .provider import *
+from .app import *
 
 
 

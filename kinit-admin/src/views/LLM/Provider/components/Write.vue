@@ -1,0 +1,250 @@
+<script setup lang="tsx">
+import { Form, FormSchema } from '@/components/Form'
+import { useForm } from '@/hooks/web/useForm'
+import { PropType, reactive, watch, ref } from 'vue'
+import { useValidator } from '@/hooks/web/useValidator'
+import { getProviderApi, testProviderConfigApi } from '@/api/llm/provider'
+import { ElMessage } from 'element-plus'
+import { BaseButton } from '@/components/Button'
+
+const { required } = useValidator()
+
+const props = defineProps({
+  currentRow: {
+    type: Object as PropType<any>,
+    default: () => null
+  }
+})
+
+const { formRegister, formMethods } = useForm()
+const { setValues, getFormData, getElFormExpose } = formMethods
+
+const formSchema = reactive<FormSchema[]>([
+  {
+    field: 'name',
+    label: '提供商名称',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      placeholder: '请输入提供商名称'
+    },
+    rules: required()
+  },
+  {
+    field: 'type',
+    label: '提供商类型',
+    colProps: {
+      span: 24
+    },
+    component: 'Select',
+    componentProps: {
+      placeholder: '请选择提供商类型',
+      options: [
+        { label: 'OpenAI', value: 'openai' },
+        { label: 'Anthropic', value: 'anthropic' },
+        { label: '自定义', value: 'custom' }
+      ]
+    },
+    rules: required()
+  },
+  {
+    field: 'icon',
+    label: '图标URL',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      placeholder: '请输入图标URL（可选）'
+    }
+  },
+  {
+    field: 'description',
+    label: '描述',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      type: 'textarea',
+      rows: 3,
+      placeholder: '请输入描述（可选）'
+    }
+  },
+  {
+    field: 'config',
+    label: '配置信息',
+    colProps: {
+      span: 24
+    },
+    component: 'Divider'
+  },
+  {
+    field: 'config.api_key',
+    label: 'API Key',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      type: 'password',
+      showPassword: true,
+      placeholder: '请输入 API Key'
+    },
+    rules: required()
+  },
+  {
+    field: 'config.base_url',
+    label: 'Base URL',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      placeholder: '请输入 Base URL（可选，默认使用官方地址）'
+    }
+  },
+  {
+    field: 'config.organization_id',
+    label: 'Organization ID',
+    colProps: {
+      span: 24
+    },
+    component: 'Input',
+    componentProps: {
+      placeholder: '请输入 Organization ID（可选，仅 OpenAI 需要）'
+    }
+  }
+])
+
+const testLoading = ref(false)
+
+const testConfig = async () => {
+  const formData = await getFormData()
+  if (!formData) {
+    return
+  }
+
+  if (!formData.type) {
+    ElMessage.warning('请先选择提供商类型')
+    return
+  }
+
+  if (!formData.config?.api_key) {
+    ElMessage.warning('请先输入 API Key')
+    return
+  }
+
+  testLoading.value = true
+  try {
+    const res = await testProviderConfigApi({
+      provider_type: formData.type,
+      config: formData.config || {}
+    })
+    if (res.code === 200) {
+      const success = res.data?.success
+      if (success) {
+        ElMessage.success('配置测试成功')
+      } else {
+        ElMessage.warning(res.data?.message || '配置测试失败')
+      }
+    } else {
+      ElMessage.error(res.msg || '测试失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '测试失败')
+  } finally {
+    testLoading.value = false
+  }
+}
+
+watch(
+  () => props.currentRow,
+  async (currentRow) => {
+    if (currentRow) {
+      // 如果是编辑，需要获取完整数据（包含配置）
+      if (currentRow.id) {
+        try {
+          const res = await getProviderApi(currentRow.id)
+          if (res.code === 200 && res.data) {
+            setValues(res.data)
+          }
+        } catch (error) {
+          console.error('获取提供商详情失败:', error)
+          setValues(currentRow)
+        }
+      } else {
+        setValues(currentRow)
+      }
+    } else {
+      setValues({
+        type: 'openai',
+        config: {}
+      })
+    }
+  },
+  {
+    immediate: true
+  }
+)
+
+const submit = async () => {
+  const elForm = await getElFormExpose()
+  const valid = await elForm?.validate().catch(() => {})
+  if (!valid) return false
+
+  const formData = await getFormData()
+  if (!formData) return false
+
+  // 处理配置数据
+  const config: any = {}
+  if (formData['config.api_key']) {
+    config.api_key = formData['config.api_key']
+  }
+  if (formData['config.base_url']) {
+    config.base_url = formData['config.base_url']
+  }
+  if (formData['config.organization_id']) {
+    config.organization_id = formData['config.organization_id']
+  }
+
+  return {
+    ...formData,
+    id: props.currentRow?.id,
+    config: Object.keys(config).length > 0 ? config : undefined
+  }
+}
+
+defineExpose({
+  submit
+})
+</script>
+
+<template>
+  <Form
+    :schema="formSchema"
+    @register="formRegister"
+    class="provider-form"
+    label-width="120px"
+  >
+    <template #config>
+      <div style="margin-top: 10px">
+        <BaseButton type="primary" :loading="testLoading" @click="testConfig">
+          测试配置
+        </BaseButton>
+        <span style="margin-left: 10px; color: #909399; font-size: 12px">
+          在保存前测试配置是否正确
+        </span>
+      </div>
+    </template>
+  </Form>
+</template>
+
+<style scoped>
+.provider-form {
+  padding: 20px 0;
+}
+</style>
+
