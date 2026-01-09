@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="tsx">
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -13,15 +13,7 @@ import {
 } from '@/api/llm/chat'
 import { getAppListApi } from '@/api/llm/app'
 import { fetchSSE } from '@/composables/useSSE'
-import {
-  ElMessage,
-  ElScrollbar,
-  ElLink,
-  ElSelect,
-  ElOption,
-  ElButton,
-  ElInput
-} from 'element-plus'
+import { ElMessage, ElScrollbar, ElLink, ElSelect, ElOption, ElButton, ElInput } from 'element-plus'
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { useI18n } from '@/hooks/web/useI18n'
