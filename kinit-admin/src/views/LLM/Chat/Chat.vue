@@ -45,7 +45,7 @@ const loadApps = async () => {
         label: app.name,
         value: app.id
       }))
-      
+
       if (appOptions.value.length === 0) {
         ElMessage.warning('暂无可用应用，请先创建应用')
       }
@@ -343,7 +343,10 @@ onMounted(async () => {
               :value="app.value"
             />
           </el-select>
-          <div v-if="appOptions.length === 0" style="margin-top: 8px; font-size: 12px; color: #909399">
+          <div
+            v-if="appOptions.length === 0"
+            style="margin-top: 8px; font-size: 12px; color: #909399"
+          >
             暂无可用应用，请先前往"应用管理"创建应用
           </div>
         </div>
