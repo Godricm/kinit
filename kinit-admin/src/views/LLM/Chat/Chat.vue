@@ -242,7 +242,7 @@ const newConversation = async () => {
       return
     }
   }
-  
+
   // 如果没有选择应用，清空状态并提示
   currentConversation.value = null
   messages.value = []
