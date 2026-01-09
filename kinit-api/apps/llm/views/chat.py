@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from utils.response import SuccessResponse
 from apps.vadmin.auth.utils.current import AllUserAuth
 from apps.vadmin.auth.utils.validation.auth import Auth
+from core.dependencies import IdList
 from .. import schemas, crud
 from ..services.chat_service import ChatService
 from ..params.conversation import ConversationParams
@@ -89,10 +90,15 @@ async def get_conversation(
         auth: Auth = Depends(AllUserAuth())
 ):
     """获取对话详情（包含消息列表）"""
-    conv = await crud.ConversationDal(auth.db).get_data(data_id)
+    # 获取 ORM 对象进行权限验证
+    conv_obj = await crud.ConversationDal(auth.db).get_data(data_id, v_schema=None, v_return_none=True)
+    if not conv_obj:
+        from core.exception import CustomException
+        from utils import status
+        raise CustomException("对话不存在", code=status.HTTP_ERROR)
     
     # 验证权限
-    if conv["user_id"] != auth.user.id:
+    if conv_obj.user_id != auth.user.id:
         from core.exception import CustomException
         from utils import status
         raise CustomException("无权访问该对话", code=status.HTTP_ERROR)
@@ -100,28 +106,31 @@ async def get_conversation(
     # 获取消息列表
     messages = await crud.MessageDal(auth.db).get_conversation_messages(data_id)
     
-    result = {
-        **conv,
-        "messages": messages
-    }
+    # 转换为字典并添加消息列表
+    conv_dict = schemas.ConversationOut.model_validate(conv_obj).model_dump()
+    conv_dict["messages"] = messages
     
-    return SuccessResponse(result)
+    return SuccessResponse(conv_dict)
 
 
 @app.delete("/conversations", summary="批量删除对话")
 async def delete_conversations(
-        ids: list[int],
+        ids: IdList,
         auth: Auth = Depends(AllUserAuth())
 ):
     """批量删除对话"""
     # 验证所有对话都属于当前用户
-    for conv_id in ids:
-        conv = await crud.ConversationDal(auth.db).get_data(conv_id)
-        if conv["user_id"] != auth.user.id:
+    for conv_id in ids.ids:
+        conv_obj = await crud.ConversationDal(auth.db).get_data(conv_id, v_schema=None, v_return_none=True)
+        if not conv_obj:
+            from core.exception import CustomException
+            from utils import status
+            raise CustomException(f"对话 {conv_id} 不存在", code=status.HTTP_ERROR)
+        if conv_obj.user_id != auth.user.id:
             from core.exception import CustomException
             from utils import status
             raise CustomException(f"无权删除对话 {conv_id}", code=status.HTTP_ERROR)
     
-    await crud.ConversationDal(auth.db).delete_datas(ids=ids, v_soft=True)
+    await crud.ConversationDal(auth.db).delete_datas(ids=ids.ids, v_soft=True)
     return SuccessResponse("删除成功")
 

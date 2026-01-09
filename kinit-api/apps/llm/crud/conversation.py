@@ -43,7 +43,12 @@ class ConversationDal(DalBase):
     
     async def update_last_message(self, conversation_id: int, message_id: int):
         """更新最后一条消息ID"""
-        obj = await self.get_data(conversation_id)
+        # 获取 ORM 对象而不是字典
+        obj = await self.get_data(conversation_id, v_schema=None, v_return_none=True)
+        if not obj:
+            from core.exception import CustomException
+            from utils import status
+            raise CustomException("对话不存在", code=status.HTTP_ERROR)
         obj.last_message_id = message_id
         await self.flush(obj)
 

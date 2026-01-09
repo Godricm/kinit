@@ -43,15 +43,18 @@ class MessageDal(DalBase):
         return await self.out_dict(obj, v_options, v_return_obj, v_schema)
     
     async def get_conversation_messages(
-            self,
-            conversation_id: int,
-            limit: int = 100
+        self,
+        conversation_id: int,
+        limit: int = 100
     ) -> List[schemas.MessageOut]:
         """获取对话的所有消息"""
-        result = await self.get_data_list(
+        datas, _ = await self.get_datas(
             conversation_id=conversation_id,
             limit=limit,
-            v_order_by='create_datetime'
+            v_order='desc',
+            v_order_field='create_datetime',
+            v_schema=schemas.MessageOut
         )
-        return result
+        # 按创建时间正序返回（最新的在后）
+        return list(reversed(datas))
 
