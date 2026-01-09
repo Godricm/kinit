@@ -1,0 +1,419 @@
+<script setup lang="tsx">
+import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  getConversationListApi,
+  getConversationApi,
+  delConversationApi,
+  chatApi,
+  type ChatRequest,
+  type ChatMessage,
+  type Conversation
+} from '@/api/llm/chat'
+import { getAppListApi } from '@/api/llm/app'
+import { fetchSSE } from '@/composables/useSSE'
+import { ElMessage, ElScrollbar } from 'element-plus'
+import { ContentWrap } from '@/components/ContentWrap'
+import { BaseButton } from '@/components/Button'
+import { useI18n } from '@/hooks/web/useI18n'
+import { dateUtil } from '@/utils/dateUtil'
+
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
+
+const conversations = ref<Conversation[]>([])
+const currentConversation = ref<Conversation | null>(null)
+const messages = ref<ChatMessage[]>([])
+const appOptions = ref<Array<{ label: string; value: number }>>([])
+const selectedAppId = ref<number | null>(null)
+const inputMessage = ref('')
+const isSending = ref(false)
+const isStreaming = ref(false)
+const streamingContent = ref('')
+const currentStreamingMessageId = ref<number | null>(null)
+
+// 加载应用列表
+const loadApps = async () => {
+  try {
+    const res = await getAppListApi({ page: 1, limit: 100, status: 'published' })
+    if (res.code === 200 && res.data) {
+      appOptions.value = res.data.map((app: any) => ({
+        label: app.name,
+        value: app.id
+      }))
+    }
+  } catch (error) {
+    console.error('加载应用列表失败:', error)
+  }
+}
+
+// 加载对话列表
+const loadConversations = async () => {
+  try {
+    const res = await getConversationListApi({ page: 1, limit: 50 })
+    if (res.code === 200) {
+      conversations.value = res.data || []
+    }
+  } catch (error) {
+    console.error('加载对话列表失败:', error)
+  }
+}
+
+// 加载对话详情
+const loadConversation = async (conversationId: number) => {
+  try {
+    const res = await getConversationApi(conversationId)
+    if (res.code === 200 && res.data) {
+      currentConversation.value = res.data
+      messages.value = res.data.messages || []
+      selectedAppId.value = res.data.app_id
+      scrollToBottom()
+    }
+  } catch (error) {
+    ElMessage.error('加载对话失败')
+    console.error('加载对话详情失败:', error)
+  }
+}
+
+// 发送消息
+const sendMessage = async () => {
+  if (!inputMessage.value.trim() || !selectedAppId.value) {
+    ElMessage.warning('请选择应用并输入消息')
+    return
+  }
+
+  if (isSending.value || isStreaming.value) {
+    return
+  }
+
+  const userMessage: ChatMessage = {
+    role: 'user',
+    content: inputMessage.value,
+    create_datetime: new Date().toISOString()
+  }
+
+  // 立即显示用户消息
+  messages.value.push(userMessage)
+  const messageText = inputMessage.value
+  inputMessage.value = ''
+  scrollToBottom()
+
+  isSending.value = true
+  isStreaming.value = true
+  streamingContent.value = ''
+  
+  try {
+    const request: ChatRequest = {
+      conversation_id: currentConversation.value?.id,
+      app_id: selectedAppId.value,
+      message: messageText,
+      stream: true
+    }
+
+    // 使用 SSE 流式响应
+    const assistantMessage: ChatMessage = {
+      role: 'assistant',
+      content: '',
+      create_datetime: new Date().toISOString()
+    }
+    messages.value.push(assistantMessage)
+    currentStreamingMessageId.value = messages.value.length - 1
+    scrollToBottom()
+
+    // 使用 fetchSSE 处理流式响应
+    for await (const chunk of fetchSSE('/llm/chat', {
+      method: 'POST',
+      body: JSON.stringify(request)
+    })) {
+      try {
+        if (chunk.type === 'message') {
+          const parsed = JSON.parse(chunk.value)
+          
+          if (parsed.content) {
+            // 累积内容
+            streamingContent.value += parsed.content
+            if (currentStreamingMessageId.value !== null) {
+              messages.value[currentStreamingMessageId.value].content = streamingContent.value
+              scrollToBottom()
+            }
+          }
+        } else if (chunk.type === 'done') {
+          const parsed = JSON.parse(chunk.value)
+          
+          if (parsed.message_id && currentStreamingMessageId.value !== null) {
+            messages.value[currentStreamingMessageId.value].id = parsed.message_id
+          }
+          
+          // 完成
+          isStreaming.value = false
+          streamingContent.value = ''
+          currentStreamingMessageId.value = null
+          
+          // 更新对话列表
+          if (parsed.conversation_id && !currentConversation.value) {
+            await loadConversations()
+            currentConversation.value = {
+              id: parsed.conversation_id,
+              app_id: selectedAppId.value,
+              user_id: 0,
+              title: messageText.substring(0, 50),
+              last_message_id: parsed.message_id,
+              create_datetime: new Date().toISOString(),
+              update_datetime: new Date().toISOString()
+            } as Conversation
+          } else if (parsed.conversation_id && currentConversation.value) {
+            currentConversation.value.id = parsed.conversation_id
+          }
+          
+          break
+        } else if (chunk.type === 'error') {
+          const parsed = JSON.parse(chunk.value)
+          throw new Error(parsed.error || '请求失败')
+        }
+      } catch (e: any) {
+        // 解析失败，可能是纯文本内容
+        if (chunk.type === 'message' && chunk.value) {
+          streamingContent.value += chunk.value
+          if (currentStreamingMessageId.value !== null) {
+            messages.value[currentStreamingMessageId.value].content = streamingContent.value
+            scrollToBottom()
+          }
+        } else {
+          throw e
+        }
+      }
+    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '发送消息失败')
+    // 移除失败的助手消息
+    if (currentStreamingMessageId.value !== null) {
+      messages.value.splice(currentStreamingMessageId.value, 1)
+      currentStreamingMessageId.value = null
+    }
+  } finally {
+    isSending.value = false
+    isStreaming.value = false
+    streamingContent.value = ''
+    currentStreamingMessageId.value = null
+  }
+}
+
+// 删除对话
+const deleteConversation = async (conversationId: number) => {
+  try {
+    const res = await delConversationApi({ ids: [conversationId] })
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      if (currentConversation.value?.id === conversationId) {
+        currentConversation.value = null
+        messages.value = []
+      }
+      await loadConversations()
+    }
+  } catch (error) {
+    ElMessage.error('删除失败')
+  }
+}
+
+// 新建对话
+const newConversation = () => {
+  currentConversation.value = null
+  messages.value = []
+  inputMessage.value = ''
+}
+
+// 滚动到底部
+const scrollContainer = ref<InstanceType<typeof ElScrollbar>>()
+const scrollToBottom = () => {
+  nextTick(() => {
+    if (scrollContainer.value) {
+      const scrollbarRef = scrollContainer.value.$refs.wrapRef as HTMLElement
+      if (scrollbarRef) {
+        scrollbarRef.scrollTop = scrollbarRef.scrollHeight
+      }
+    }
+  })
+}
+
+// 格式化时间
+const formatTime = (time: string) => {
+  return dateUtil(time).format('YYYY-MM-DD HH:mm:ss')
+}
+
+// 初始化
+onMounted(async () => {
+  await loadApps()
+  await loadConversations()
+  
+  // 如果有 conversation_id 参数，加载该对话
+  const conversationId = route.query.conversation_id
+  if (conversationId) {
+    await loadConversation(Number(conversationId))
+  }
+})
+</script>
+
+<template>
+  <ContentWrap>
+    <div style="display: flex; height: calc(100vh - 180px); gap: 20px">
+      <!-- 左侧：对话列表 -->
+      <div style="width: 300px; border-right: 1px solid var(--el-border-color); padding-right: 20px">
+        <div style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center">
+          <h3 style="margin: 0">对话列表</h3>
+          <BaseButton type="primary" size="small" @click="newConversation">新建对话</BaseButton>
+        </div>
+        
+        <div style="margin-bottom: 15px">
+          <el-select v-model="selectedAppId" placeholder="选择应用" style="width: 100%">
+            <el-option
+              v-for="app in appOptions"
+              :key="app.value"
+              :label="app.label"
+              :value="app.value"
+            />
+          </el-select>
+        </div>
+        
+        <div style="max-height: calc(100vh - 350px); overflow-y: auto">
+          <div
+            v-for="conv in conversations"
+            :key="conv.id"
+            style="
+              padding: 12px;
+              margin-bottom: 8px;
+              border-radius: 4px;
+              cursor: pointer;
+              background-color: currentConversation?.id === conv.id ? var(--el-color-primary-light-9) : transparent;
+              border: 1px solid var(--el-border-color);
+            "
+            @click="loadConversation(conv.id)"
+          >
+            <div style="font-weight: 500; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+              {{ conv.title }}
+            </div>
+            <div style="font-size: 12px; color: #909399">
+              {{ formatTime(conv.update_datetime) }}
+            </div>
+            <div style="margin-top: 8px; text-align: right">
+              <el-button
+                type="danger"
+                size="small"
+                text
+                @click.stop="deleteConversation(conv.id)"
+              >
+                删除
+              </el-button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 右侧：聊天区域 -->
+      <div style="flex: 1; display: flex; flex-direction: column">
+        <div v-if="!selectedAppId" style="text-align: center; padding: 40px; color: #909399">
+          请先选择应用
+        </div>
+        
+        <template v-else>
+          <!-- 消息列表 -->
+          <el-scrollbar ref="scrollContainer" style="flex: 1; margin-bottom: 20px">
+            <div style="padding: 20px">
+              <div
+                v-for="(msg, index) in messages"
+                :key="index"
+                style="margin-bottom: 20px"
+              >
+                <div
+                  :style="{
+                    display: 'flex',
+                    justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                    marginBottom: '10px'
+                  }"
+                >
+                  <div
+                    :style="{
+                      maxWidth: '70%',
+                      padding: '12px 16px',
+                      borderRadius: '8px',
+                      backgroundColor: msg.role === 'user' ? 'var(--el-color-primary)' : 'var(--el-bg-color-page)',
+                      color: msg.role === 'user' ? '#fff' : 'var(--el-text-color-primary)',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word'
+                    }"
+                  >
+                    <div>{{ msg.content }}</div>
+                    <div
+                      :style="{
+                        fontSize: '12px',
+                        marginTop: '8px',
+                        opacity: 0.7
+                      }"
+                    >
+                      {{ msg.create_datetime ? formatTime(msg.create_datetime) : '' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div v-if="isStreaming && streamingContent" style="margin-bottom: 20px">
+                <div style="display: flex; justify-content: flex-start">
+                  <div
+                    style="
+                      max-width: 70%;
+                      padding: 12px 16px;
+                      border-radius: 8px;
+                      background-color: var(--el-bg-color-page);
+                      white-space: pre-wrap;
+                      word-break: break-word;
+                    "
+                  >
+                    {{ streamingContent }}
+                    <span style="animation: blink 1s infinite">▋</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </el-scrollbar>
+          
+          <!-- 输入区域 -->
+          <div style="border-top: 1px solid var(--el-border-color); padding-top: 20px">
+            <div style="display: flex; gap: 10px">
+              <el-input
+                v-model="inputMessage"
+                type="textarea"
+                :rows="3"
+                placeholder="输入消息..."
+                @keydown.ctrl.enter="sendMessage"
+                @keydown.meta.enter="sendMessage"
+              />
+              <BaseButton
+                type="primary"
+                :loading="isSending || isStreaming"
+                :disabled="!inputMessage.trim()"
+                @click="sendMessage"
+              >
+                发送
+              </BaseButton>
+            </div>
+            <div style="font-size: 12px; color: #909399; margin-top: 8px">
+              提示：Ctrl/Cmd + Enter 快速发送
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </ContentWrap>
+</template>
+
+<style scoped>
+@keyframes blink {
+  0%, 50% {
+    opacity: 1;
+  }
+  51%, 100% {
+    opacity: 0;
+  }
+}
+</style>
+
