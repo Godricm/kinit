@@ -37,13 +37,21 @@ const currentStreamingMessageId = ref<number | null>(null)
 // 加载应用列表
 const loadApps = async () => {
   try {
-    const res = await getAppListApi({ page: 1, limit: 100, status: 'published' })
+    // 加载所有应用，不限制状态（可以在所有状态的应用中选择）
+    const res = await getAppListApi({ page: 1, limit: 100 })
     if (res && res.code === 200) {
       const dataList = Array.isArray(res.data) ? res.data : []
       appOptions.value = dataList.map((app: any) => ({
         label: app.name,
         value: app.id
       }))
+      
+      if (appOptions.value.length === 0) {
+        ElMessage.warning('暂无可用应用，请先创建应用')
+      }
+    } else {
+      console.warn('加载应用列表返回异常:', res)
+      ElMessage.warning('加载应用列表失败，请检查网络连接')
     }
   } catch (error: any) {
     console.error('加载应用列表失败:', error)
