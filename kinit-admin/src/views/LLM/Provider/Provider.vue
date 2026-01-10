@@ -1,23 +1,142 @@
-<script setup lang="tsx">
-import { reactive, ref, unref } from 'vue'
+<template>
+  <div class="provider-list-page">
+    <ContentWrap>
+      <!-- 页面头部 -->
+      <PageHeader title="模型提供商" description="管理和配置您的LLM提供商">
+        <template #actions>
+          <el-button type="primary" @click="addAction">
+            <el-icon><Plus /></el-icon>
+            添加提供商
+          </el-button>
+        </template>
+      </PageHeader>
+
+      <!-- 搜索工具栏 -->
+      <SearchToolbar
+        v-model="searchKeyword"
+        search-placeholder="搜索提供商..."
+        @search="handleSearch"
+        @clear="handleSearchClear"
+      >
+        <template #filters>
+          <el-select
+            v-model="filterType"
+            placeholder="类型"
+            clearable
+            style="width: 120px"
+            @change="handleFilterChange"
+          >
+            <el-option label="OpenAI" value="openai" />
+            <el-option label="Anthropic" value="anthropic" />
+            <el-option label="自定义" value="custom" />
+          </el-select>
+          <el-select
+            v-model="filterStatus"
+            placeholder="状态"
+            clearable
+            style="width: 120px"
+            @change="handleFilterChange"
+          >
+            <el-option label="有效" :value="true" />
+            <el-option label="无效" :value="false" />
+          </el-select>
+        </template>
+      </SearchToolbar>
+
+      <!-- 提供商列表（列表式布局） -->
+      <div class="provider-list" v-loading="loading">
+        <!-- 提供商卡片 -->
+        <ProviderCard
+          v-for="provider in filteredProviderList"
+          :key="provider.id"
+          :provider="provider"
+          @edit="handleEdit"
+          @test="handleTest"
+          @delete="handleDelete"
+        />
+      </div>
+
+      <!-- 空状态 -->
+      <EmptyState
+        v-if="
+          !loading &&
+          filteredProviderList.length === 0 &&
+          !searchKeyword &&
+          !filterType &&
+          !filterStatus
+        "
+        type="empty"
+        title="暂无提供商"
+        description="点击添加开始使用"
+        action-text="添加提供商"
+        :can-action="true"
+        @action="addAction"
+      />
+
+      <!-- 搜索结果为空 -->
+      <EmptyState
+        v-if="
+          !loading &&
+          filteredProviderList.length === 0 &&
+          (searchKeyword || filterType || filterStatus)
+        "
+        type="search"
+        title="未找到匹配的提供商"
+        description="请尝试调整搜索条件"
+      />
+
+      <!-- 分页 -->
+      <div class="pagination-wrapper" v-if="total > 0">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[12, 24, 48, 96]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
+        />
+      </div>
+    </ContentWrap>
+
+    <!-- 编辑对话框 -->
+    <Dialog v-model="dialogVisible" :title="dialogTitle" width="800px">
+      <Write ref="writeRef" :current-row="currentRow" />
+
+      <template #footer>
+        <BaseButton type="primary" :loading="saveLoading" @click="save">
+          {{ t('exampleDemo.save') }}
+        </BaseButton>
+        <BaseButton @click="dialogVisible = false">{{ t('dialogDemo.close') }}</BaseButton>
+      </template>
+    </Dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, unref } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
+import {
+  ElMessage,
+  ElMessageBox,
+  ElButton,
+  ElIcon,
+  ElSelect,
+  ElOption,
+  ElPagination
+} from 'element-plus'
 import {
   getProviderListApi,
   addProviderApi,
   delProviderApi,
   putProviderApi,
-  getProviderApi,
   testProviderConnectionApi
 } from '@/api/llm/provider'
-import { useTable } from '@/hooks/web/useTable'
-import { useI18n } from '@/hooks/web/useI18n'
-import { Table, TableColumn } from '@/components/Table'
-import { ElSwitch, ElRow, ElCol, ElMessage, ElMessageBox, ElTag } from 'element-plus'
-import { Search } from '@/components/Search'
-import { FormSchema } from '@/components/Form'
 import { ContentWrap } from '@/components/ContentWrap'
-import Write from './components/Write.vue'
 import { Dialog } from '@/components/Dialog'
 import { BaseButton } from '@/components/Button'
+import { useI18n } from '@/hooks/web/useI18n'
+import Write from './components/Write.vue'
 
 defineOptions({
   name: 'LLMProvider'
@@ -25,170 +144,94 @@ defineOptions({
 
 const { t } = useI18n()
 
-const { tableRegister, tableState, tableMethods } = useTable({
-  fetchDataApi: async () => {
-    const { pageSize, currentPage } = tableState
-    const res = await getProviderListApi({
-      page: unref(currentPage),
-      limit: unref(pageSize),
-      ...unref(searchParams)
-    })
-    return {
-      list: res.data || [],
-      total: res.count || 0
-    }
-  },
-  fetchDelApi: async (value) => {
-    try {
-      // value 可能是数组或单个值
-      const ids = Array.isArray(value) ? value : [value]
-      const res = await delProviderApi({ ids: ids as number[] })
-      if (res && res.code === 200) {
-        return true
-      } else {
-        ElMessage.error(res?.message || '删除失败')
+// 数据
+const providerList = ref<any[]>([])
+const loading = ref(false)
+const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(12)
+
+// 搜索和筛选
+const searchKeyword = ref('')
+const filterType = ref<string | null>(null)
+const filterStatus = ref<boolean | null>(null)
+
+// 过滤后的列表
+const filteredProviderList = computed(() => {
+  return providerList.value.filter((provider) => {
+    // 搜索过滤
+    if (searchKeyword.value) {
+      const keyword = searchKeyword.value.toLowerCase()
+      const matchName = provider.name?.toLowerCase().includes(keyword)
+      const matchDescription = provider.description?.toLowerCase().includes(keyword)
+      if (!matchName && !matchDescription) {
         return false
       }
-    } catch (error: any) {
-      console.error('删除失败:', error)
-      ElMessage.error(error?.message || '删除失败')
+    }
+
+    // 类型过滤
+    if (filterType.value && provider.type !== filterType.value) {
       return false
     }
-  }
+
+    // 状态过滤
+    if (filterStatus.value !== null && provider.is_valid !== filterStatus.value) {
+      return false
+    }
+
+    return true
+  })
 })
 
-const { dataList, loading, total, pageSize, currentPage } = tableState
-const { getList, delList, getSelections } = tableMethods
-
-const searchSchema = reactive<FormSchema[]>([
-  {
-    field: 'name',
-    label: '提供商名称',
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入提供商名称'
+// 获取列表
+const getList = async () => {
+  loading.value = true
+  try {
+    const res = await getProviderListApi({
+      page: currentPage.value,
+      limit: pageSize.value
+    })
+    if (res.code === 200) {
+      providerList.value = res.data || []
+      total.value = res.count || 0
     }
-  },
-  {
-    field: 'type',
-    label: '提供商类型',
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择提供商类型',
-      options: [
-        { label: 'OpenAI', value: 'openai' },
-        { label: 'Anthropic', value: 'anthropic' },
-        { label: '自定义', value: 'custom' }
-      ]
-    }
-  },
-  {
-    field: 'is_valid',
-    label: '是否有效',
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择状态',
-      options: [
-        { label: '有效', value: true },
-        { label: '无效', value: false }
-      ]
-    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '获取列表失败')
+  } finally {
+    loading.value = false
   }
-])
+}
 
-const searchParams = ref({})
-
-const setSearchParams = (params: any) => {
-  searchParams.value = params
+// 搜索
+const handleSearch = () => {
+  currentPage.value = 1
   getList()
 }
 
-const tableColumns = reactive<TableColumn[]>([
-  {
-    field: 'selection',
-    type: 'selection',
-    show: true
-  },
-  {
-    field: 'id',
-    label: 'ID',
-    width: '80px',
-    show: false
-  },
-  {
-    field: 'name',
-    label: '提供商名称',
-    show: true
-  },
-  {
-    field: 'type',
-    label: '类型',
-    width: '120px',
-    show: true,
-    formatter: (row: any) => {
-      const typeMap: Record<string, string> = {
-        openai: 'OpenAI',
-        anthropic: 'Anthropic',
-        custom: '自定义'
-      }
-      return typeMap[row.type] || row.type
-    }
-  },
-  {
-    field: 'is_valid',
-    label: '状态',
-    width: '100px',
-    show: true,
-    formatter: (row: any) => {
-      return (
-        <ElTag type={row.is_valid ? 'success' : 'danger'}>{row.is_valid ? '有效' : '无效'}</ElTag>
-      )
-    }
-  },
-  {
-    field: 'description',
-    label: '描述',
-    show: true,
-    formatter: (row: any) => {
-      return row.description || '-'
-    }
-  },
-  {
-    field: 'create_datetime',
-    label: '创建时间',
-    width: '180px',
-    show: true
-  },
-  {
-    field: 'action',
-    width: '200px',
-    label: '操作',
-    show: true,
-    slots: {
-      default: (data: any) => {
-        return (
-          <>
-            <BaseButton type="primary" link onClick={() => handleEdit(data.row)}>
-              编辑
-            </BaseButton>
-            <BaseButton type="primary" link onClick={() => handleTest(data.row)}>
-              测试连接
-            </BaseButton>
-            <BaseButton
-              type="danger"
-              link
-              loading={delLoading.value}
-              onClick={() => handleDelete(data.row)}
-            >
-              删除
-            </BaseButton>
-          </>
-        )
-      }
-    }
-  }
-])
+const handleSearchClear = () => {
+  searchKeyword.value = ''
+  handleSearch()
+}
 
+// 筛选
+const handleFilterChange = () => {
+  currentPage.value = 1
+  // 筛选在客户端进行，不需要重新请求
+}
+
+// 分页
+const handleSizeChange = (size: number) => {
+  pageSize.value = size
+  currentPage.value = 1
+  getList()
+}
+
+const handlePageChange = (page: number) => {
+  currentPage.value = page
+  getList()
+}
+
+// 对话框
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const actionType = ref('')
@@ -203,35 +246,42 @@ const addAction = () => {
   dialogVisible.value = true
 }
 
-const handleEdit = (row: any) => {
+const handleEdit = (provider: any) => {
   dialogTitle.value = '编辑提供商'
   actionType.value = 'edit'
-  currentRow.value = { ...row }
+  currentRow.value = { ...provider }
   dialogVisible.value = true
 }
 
-const delLoading = ref(false)
+const handleDelete = async (provider: any) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除提供商"${provider.name}"吗？删除后无法恢复。`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
 
-const delData = async (row?: any) => {
-  delLoading.value = true
-  if (row) {
-    await delList(true, [row.id]).finally(() => {
-      delLoading.value = false
-    })
-  } else {
-    await delList(true).finally(() => {
-      delLoading.value = false
-    })
+    const res = await delProviderApi({ ids: [provider.id] })
+    if (res && res.code === 200) {
+      ElMessage.success('删除成功')
+      getList()
+    } else {
+      ElMessage.error(res?.message || '删除失败')
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      ElMessage.error(error.message || '删除失败')
+    }
   }
 }
 
-const handleDelete = async (row: any) => {
-  await delData(row)
-}
-
-const handleTest = async (row: any) => {
+const handleTest = async (provider: any) => {
   try {
-    const res = await testProviderConnectionApi(row.id)
+    const res = await testProviderConnectionApi(provider.id)
     if (res.code === 200) {
       const success = res.data?.success
       if (success) {
@@ -261,51 +311,36 @@ const save = async () => {
         res = await putProviderApi(formData)
       }
       if (res && res.code === 200) {
+        ElMessage.success('保存成功')
         dialogVisible.value = false
         getList()
       }
+    } catch (error: any) {
+      ElMessage.error(error.message || '保存失败')
     } finally {
       saveLoading.value = false
     }
   }
 }
+
+// 初始化
+getList()
 </script>
 
-<template>
-  <ContentWrap>
-    <Search :schema="searchSchema" @reset="setSearchParams" @search="setSearchParams" />
-    <Table
-      v-model:current-page="currentPage"
-      v-model:page-size="pageSize"
-      showAction
-      :columns="tableColumns"
-      :data="dataList"
-      :loading="loading"
-      :pagination="{
-        total
-      }"
-      @register="tableRegister"
-      @refresh="getList"
-    >
-      <template #toolbar>
-        <ElRow :gutter="10">
-          <ElCol :span="1.5">
-            <BaseButton type="primary" @click="addAction">新增提供商</BaseButton>
-            <BaseButton type="danger" @click="delData(null)">批量删除</BaseButton>
-          </ElCol>
-        </ElRow>
-      </template>
-    </Table>
-  </ContentWrap>
+<style scoped lang="scss">
+.provider-list-page {
+  .provider-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+  }
 
-  <Dialog v-model="dialogVisible" :title="dialogTitle" width="800px">
-    <Write ref="writeRef" :current-row="currentRow" />
-
-    <template #footer>
-      <BaseButton type="primary" :loading="saveLoading" @click="save">
-        {{ t('exampleDemo.save') }}
-      </BaseButton>
-      <BaseButton @click="dialogVisible = false">{{ t('dialogDemo.close') }}</BaseButton>
-    </template>
-  </Dialog>
-</template>
+  .pagination-wrapper {
+    display: flex;
+    justify-content: center;
+    padding: var(--spacing-lg) 0;
+    margin-top: var(--spacing-lg);
+  }
+}
+</style>

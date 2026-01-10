@@ -6,7 +6,35 @@
 # @IDE            : PyCharm
 # @desc           : RAG Schemas
 
-from . import dataset
+from .dataset import (
+    DatasetBase,
+    DatasetIn,
+    DatasetUpdate,
+    DatasetOut,
+    DatasetSimple,
+    DatasetWithDocuments,
+    DocumentBase,
+    DocumentIn,
+    DocumentUpdate,
+    DocumentOut,
+    DocumentSimple,
+    FileUploadResponse,
+    IndexingProgress
+)
 
-__all__ = ["dataset"]
+__all__ = [
+    "DatasetBase",
+    "DatasetIn",
+    "DatasetUpdate",
+    "DatasetOut",
+    "DatasetSimple",
+    "DatasetWithDocuments",
+    "DocumentBase",
+    "DocumentIn",
+    "DocumentUpdate",
+    "DocumentOut",
+    "DocumentSimple",
+    "FileUploadResponse",
+    "IndexingProgress"
+]
 

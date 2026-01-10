@@ -50,7 +50,7 @@ async def get_prompt(
         auth: Auth = Depends(AllUserAuth())
 ):
     """获取提示词模板详情"""
-    result = await crud.PromptDal(auth.db).get_data(data_id)
+    result = await crud.PromptDal(auth.db).get_data(data_id, v_schema=schemas.PromptTemplateSimpleOut)
     return SuccessResponse(result)
 
 

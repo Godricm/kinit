@@ -22,13 +22,13 @@ class DatasetDal(DalBase):
 
     async def get_datasets_with_count(
         self,
-        params: dict,
         v_return_count: bool = True,
-        v_schema=None
+        v_schema=None,
+        **filters
     ):
         """获取知识库列表（带统计信息）"""
         return await self.get_datas(
-            **params,
+            **filters,
             v_return_count=v_return_count,
             v_schema=v_schema or schemas.DatasetOut
         )

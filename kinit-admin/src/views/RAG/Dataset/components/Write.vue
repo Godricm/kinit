@@ -145,11 +145,18 @@ const handleSubmit = async () => {
       loading.value = true
       try {
         const formData = await getFormData()
+        // 将空字符串转换为 null，避免 Pydantic 验证失败
+        const cleanedData = Object.keys(formData).reduce((acc, key) => {
+          const value = formData[key]
+          acc[key] = value === '' ? null : value
+          return acc
+        }, {} as any)
+
         let res
         if (actionType.value === 'create') {
-          res = await createDatasetApi(formData)
+          res = await createDatasetApi(cleanedData)
         } else {
-          res = await updateDatasetApi(currentRow.value.id, formData)
+          res = await updateDatasetApi(currentRow.value.id, cleanedData)
         }
 
         if (res?.code === 200) {
@@ -159,8 +166,8 @@ const handleSubmit = async () => {
         } else {
           ElMessage.error(res?.message || '操作失败')
         }
-      } catch (error) {
-        ElMessage.error('操作失败')
+      } catch (error: any) {
+        ElMessage.error(error?.response?.data?.message || error?.message || '操作失败')
       } finally {
         loading.value = false
       }
@@ -175,4 +182,3 @@ const handleClosed = () => {
 
 defineExpose({ open })
 </script>
-

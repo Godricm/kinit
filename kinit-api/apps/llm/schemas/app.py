@@ -19,6 +19,9 @@ class LLMAppConfig(BaseModel):
     model_id: str | None = Field(None, description="模型ID")
     temperature: float | None = Field(None, description="温度参数")
     max_tokens: int | None = Field(None, description="最大token数")
+    prompt_template_id: int | None = Field(None, description="Prompt模板ID（从模板库中选择）")
+    prompt_content: str | None = Field(None, description="自定义Prompt内容（如果未选择模板，则可直接填写）")
+    prompt_variables: dict[str, Any] | None = Field(None, description="Prompt变量值（用于渲染模板中的变量）")
     # 其他配置字段可以根据不同模式扩展
 
 
@@ -28,7 +31,7 @@ class LLMAppBase(BaseModel):
     description: str | None = Field(None, description="应用描述")
     icon: str | None = Field(None, description="图标URL")
     mode: str = Field(..., description="应用模式：chat/completion/agent/workflow")
-    config: LLMAppConfig | dict | None = Field(None, description="应用配置（JSON格式）")
+    config: dict | None = Field(None, description="应用配置（JSON格式）")
     status: str | None = Field("draft", description="应用状态：draft/published/archived")
     is_public: bool | None = Field(False, description="是否公开")
 
@@ -44,7 +47,7 @@ class LLMAppUpdate(BaseModel):
     description: str | None = None
     icon: str | None = None
     mode: str | None = None
-    config: LLMAppConfig | dict | None = None
+    config: dict | None = None
     status: str | None = None
     is_public: bool | None = None
 

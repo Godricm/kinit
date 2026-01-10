@@ -147,7 +147,7 @@ export default defineComponent({
 
     // 对表单项赋值
     const setValue = (key: string, value: any) => {
-      formModel.value[key] = value
+      set(formModel.value, key, value)
     }
 
     const setProps = (props: FormProps = {}) => {

@@ -6,7 +6,7 @@
 # @IDE            : PyCharm
 # @desc           : RAG Params
 
-from . import dataset
+from .dataset import DatasetParams, DocumentParams
 
-__all__ = ["dataset"]
+__all__ = ["DatasetParams", "DocumentParams"]
 

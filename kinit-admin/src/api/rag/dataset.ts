@@ -58,7 +58,10 @@ export const getDatasetSimpleListApi = () => {
 }
 
 export const getDatasetApi = (id: number, includeDocuments = false) => {
-  return request.get({ url: `/rag/datasets/${id}`, params: { include_documents: includeDocuments } })
+  return request.get({
+    url: `/rag/datasets/${id}`,
+    params: { include_documents: includeDocuments }
+  })
 }
 
 export const createDatasetApi = (data: DatasetForm) => {
@@ -100,4 +103,3 @@ export const delDocumentApi = (ids: number[]) => {
 export const startIndexingApi = (docId: number) => {
   return request.post({ url: `/rag/documents/${docId}/start-indexing` })
 }
-

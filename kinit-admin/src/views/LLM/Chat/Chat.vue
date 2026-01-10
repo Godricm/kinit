@@ -18,10 +18,27 @@ import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { useI18n } from '@/hooks/web/useI18n'
 import { dateUtil } from '@/utils/dateUtil'
+import { hasRoute } from '@/router'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+
+// 安全地导航到指定路径
+const navigateToAppList = () => {
+  const path = '/llm/app'
+  // 检查路由是否存在，如果存在则导航，否则等待路由加载
+  if (hasRoute(path)) {
+    router.push(path).catch(() => {
+      // 忽略导航错误（可能路由已被移除）
+    })
+  } else {
+    // 路由可能还在加载中，尝试导航（路由守卫会处理）
+    router.push(path).catch(() => {
+      // 忽略导航错误
+    })
+  }
+}
 
 const conversations = ref<Conversation[]>([])
 const currentConversation = ref<Conversation | null>(null)
@@ -356,7 +373,7 @@ onMounted(async () => {
               <ElLink
                 type="primary"
                 :underline="false"
-                @click="router.push('/llm/app')"
+                @click="navigateToAppList"
                 style="font-size: 12px; cursor: pointer"
               >
                 「应用管理」

@@ -1,10 +1,9 @@
 <script setup lang="tsx">
 import { Form, FormSchema } from '@/components/Form'
 import { useForm } from '@/hooks/web/useForm'
-import { PropType, reactive, watch, ref, computed, onMounted } from 'vue'
+import { PropType, reactive, watch, ref, computed } from 'vue'
 import { useValidator } from '@/hooks/web/useValidator'
 import { getPromptApi, testPromptApi } from '@/api/llm/prompt'
-import { getAppListApi } from '@/api/llm/app'
 import { ElMessage, ElCard, ElDivider, ElTag, ElInput } from 'element-plus'
 import { BaseButton } from '@/components/Button'
 
@@ -20,7 +19,6 @@ const props = defineProps({
 const { formRegister, formMethods } = useForm()
 const { setValues, getFormData, getElFormExpose } = formMethods
 
-const appOptions = ref<Array<{ label: string; value: number }>>([])
 const extractedVariables = ref<string[]>([])
 const testVariables = ref<Record<string, string>>({})
 const testResult = ref<{
@@ -35,28 +33,7 @@ const formatVariable = (varName: string) => {
   return `{{${varName}}}`
 }
 
-// 加载应用列表
-const loadApps = async () => {
-  try {
-    const res = await getAppListApi({ page: 1, limit: 100 })
-    if (res.code === 200 && res.data) {
-      appOptions.value = res.data.map((app: any) => ({
-        label: app.name,
-        value: app.id
-      }))
-
-      // 更新 formSchema 中的 options
-      const appField = formSchema.find((f) => f.field === 'app_id')
-      if (appField && appField.componentProps) {
-        appField.componentProps.options = appOptions.value
-      }
-    }
-  } catch (error) {
-    console.error('加载应用列表失败:', error)
-  }
-}
-
-// 提取变量（简单的正则匹配，与后端保持一致）
+// 提取变量（简单的正则匹配，与后端保持一致）- 必须先定义，因为 formSchema 的 onChange 会用到
 const extractVariables = (content: string) => {
   try {
     const pattern = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g
@@ -94,50 +71,8 @@ const extractVariables = (content: string) => {
   }
 }
 
-// 测试 Prompt
-const handleTest = async () => {
-  const formData = await getFormData()
-  if (!formData || !formData.content) {
-    ElMessage.warning('请先输入 Prompt 内容')
-    return
-  }
-
-  testLoading.value = true
-  try {
-    const res = await testPromptApi({
-      content: formData.content,
-      variables: testVariables.value
-    })
-    if (res.code === 200 && res.data) {
-      testResult.value = res.data
-      if (res.data.missing_variables.length > 0) {
-        ElMessage.warning(`缺少变量: ${res.data.missing_variables.join(', ')}`)
-      } else {
-        ElMessage.success('测试成功')
-      }
-    }
-  } catch (error: any) {
-    ElMessage.error(error.message || '测试失败')
-  } finally {
-    testLoading.value = false
-  }
-}
-
+// formSchema 定义
 const formSchema = reactive<FormSchema[]>([
-  {
-    field: 'app_id',
-    label: '所属应用',
-    colProps: {
-      span: 24
-    },
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择应用',
-      options: appOptions,
-      filterable: true
-    },
-    rules: required()
-  },
   {
     field: 'name',
     label: '模板名称',
@@ -189,12 +124,38 @@ const formSchema = reactive<FormSchema[]>([
   }
 ])
 
+// 测试 Prompt
+const handleTest = async () => {
+  const formData = await getFormData()
+  if (!formData || !formData.content) {
+    ElMessage.warning('请先输入 Prompt 内容')
+    return
+  }
+
+  testLoading.value = true
+  try {
+    const res = await testPromptApi({
+      content: formData.content,
+      variables: testVariables.value
+    })
+    if (res.code === 200 && res.data) {
+      testResult.value = res.data
+      if (res.data.missing_variables.length > 0) {
+        ElMessage.warning(`缺少变量: ${res.data.missing_variables.join(', ')}`)
+      } else {
+        ElMessage.success('测试成功')
+      }
+    }
+  } catch (error: any) {
+    ElMessage.error(error.message || '测试失败')
+  } finally {
+    testLoading.value = false
+  }
+}
+
 watch(
   () => props.currentRow,
   async (currentRow) => {
-    // 每次打开对话框时加载应用列表
-    await loadApps()
-
     if (currentRow) {
       if (currentRow.id) {
         try {
@@ -232,24 +193,6 @@ watch(
   }
 )
 
-onMounted(() => {
-  loadApps()
-})
-
-// 监听 props.currentRow 的变化，提取变量
-watch(
-  () => props.currentRow,
-  (newRow) => {
-    if (newRow && newRow.content) {
-      extractVariables(newRow.content)
-    } else {
-      extractedVariables.value = []
-      testVariables.value = {}
-    }
-  },
-  { immediate: true }
-)
-
 const submit = async () => {
   const elForm = await getElFormExpose()
   const valid = await elForm?.validate().catch(() => {})
@@ -258,11 +201,24 @@ const submit = async () => {
   const formData = await getFormData()
   if (!formData) return false
 
-  return {
-    ...formData,
-    id: props.currentRow?.id,
-    variables: extractedVariables.value.length > 0 ? extractedVariables.value : undefined
+  // 构建提交数据
+  const submitData: any = {
+    name: formData.name,
+    content: formData.content,
+    is_system: formData.is_system || false
   }
+
+  // 如果是编辑，添加 id
+  if (props.currentRow?.id) {
+    submitData.id = props.currentRow.id
+  }
+
+  // 如果有变量，添加变量列表
+  if (extractedVariables.value.length > 0) {
+    submitData.variables = extractedVariables.value
+  }
+
+  return submitData
 }
 
 defineExpose({

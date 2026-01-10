@@ -2,7 +2,6 @@ import request from '@/config/axios'
 
 export interface PromptForm {
   id?: number
-  app_id: number
   name: string
   content: string
   variables?: string[]

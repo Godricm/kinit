@@ -6,20 +6,30 @@
 # @IDE            : PyCharm
 # @desc           : 知识库 Schemas
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from core.data_types import DatetimeStr
 from typing import Optional, List
 
 
 class DatasetBase(BaseModel):
     """知识库基础模型"""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    
     name: str = Field(..., max_length=255, description="知识库名称")
     description: Optional[str] = Field(None, description="知识库描述")
-    indexing_technique: Optional[str] = Field("high_quality", description="索引技术：high_quality/economy")
-    embedding_model: Optional[str] = Field(None, description="嵌入模型")
-    embedding_model_provider: Optional[str] = Field(None, description="嵌入模型提供商")
-    permission: str = Field("only_me", description="权限：only_me/all_team/partial")
-    data_source_type: str = Field("manual", description="数据源类型：manual/website/api")
+    indexing_technique: Optional[str] = Field(default="high_quality", description="索引技术：high_quality/economy")
+    embedding_model: Optional[str] = Field(default=None, description="嵌入模型")
+    embedding_model_provider: Optional[str] = Field(default=None, description="嵌入模型提供商")
+    permission: str = Field(default="only_me", description="权限：only_me/all_team/partial")
+    data_source_type: str = Field(default="manual", description="数据源类型：manual/website/api")
+    
+    @field_validator('description', 'embedding_model', 'embedding_model_provider', mode='before')
+    @classmethod
+    def empty_str_to_none(cls, v):
+        """将空字符串转换为 None"""
+        if v == '':
+            return None
+        return v
 
 
 class DatasetIn(DatasetBase):

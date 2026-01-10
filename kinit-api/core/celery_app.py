@@ -30,7 +30,7 @@ celery_app.conf.update(
     
     # 任务结果配置
     result_expires=3600,  # 结果过期时间（秒）
-    result_backend_transport_options={'master_name': 'mymaster'},
+    # result_backend_transport_options={'master_name': 'mymaster'},  # 仅在使用 Redis Sentinel 时需要
     
     # 任务路由
     task_routes={

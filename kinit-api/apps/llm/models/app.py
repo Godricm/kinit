@@ -7,7 +7,7 @@
 # @desc           : LLM应用模型
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import String, Boolean, Integer, ForeignKey, Index, JSON, Text
+from sqlalchemy import String, Boolean, Integer, ForeignKey, Index, JSON, Text, Table
 from db.db_base import BaseModel
 
 
@@ -38,6 +38,4 @@ class LLMApp(BaseModel):
         comment='创建人ID'
     )
     
-    # 关系
-    prompt_templates: Mapped[list["PromptTemplate"]] = relationship(back_populates="app", cascade="all, delete-orphan")
 

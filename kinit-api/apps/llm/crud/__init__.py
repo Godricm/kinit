@@ -6,11 +6,14 @@
 # @IDE            : PyCharm
 # @desc           : LLM CRUD 模块
 
-from .provider import *
-from .app import *
-from .prompt import *
-from .conversation import *
-from .message import *
+from .provider import ProviderDal
+from .app import AppDal
+from .prompt import PromptDal
+from .conversation import ConversationDal
+from .message import MessageDal
+from .model import ModelDal
+
+__all__ = ["ProviderDal", "AppDal", "PromptDal", "ConversationDal", "MessageDal", "ModelDal"]
 
 
 

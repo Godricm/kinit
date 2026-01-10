@@ -22,14 +22,14 @@ class DocumentDal(DalBase):
     async def get_documents_by_dataset(
         self,
         dataset_id: int,
-        params: dict,
         v_return_count: bool = True,
-        v_schema=None
+        v_schema=None,
+        **filters
     ):
         """获取指定知识库的文档列表"""
-        params["dataset_id"] = dataset_id
+        filters["dataset_id"] = dataset_id
         return await self.get_datas(
-            **params,
+            **filters,
             v_return_count=v_return_count,
             v_schema=v_schema or schemas.DocumentOut
         )

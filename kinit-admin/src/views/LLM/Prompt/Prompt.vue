@@ -7,7 +7,6 @@ import {
   putPromptApi,
   getPromptApi
 } from '@/api/llm/prompt'
-import { getAppListApi } from '@/api/llm/app'
 import { useTable } from '@/hooks/web/useTable'
 import { useI18n } from '@/hooks/web/useI18n'
 import { Table, TableColumn } from '@/components/Table'
@@ -47,34 +46,7 @@ const { tableRegister, tableState, tableMethods } = useTable({
 const { dataList, loading, total, pageSize, currentPage } = tableState
 const { getList, delList, getSelections } = tableMethods
 
-// 加载应用列表
-const appOptions = ref<Array<{ label: string; value: number }>>([])
-const loadApps = async () => {
-  try {
-    const res = await getAppListApi({ page: 1, limit: 100 })
-    if (res.code === 200 && res.data) {
-      appOptions.value = res.data.map((app: any) => ({
-        label: app.name,
-        value: app.id
-      }))
-    }
-  } catch (error) {
-    console.error('加载应用列表失败:', error)
-  }
-}
-loadApps()
-
 const searchSchema = reactive<FormSchema[]>([
-  {
-    field: 'app_id',
-    label: '应用',
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择应用',
-      options: appOptions,
-      filterable: true
-    }
-  },
   {
     field: 'name',
     label: '模板名称',
@@ -121,16 +93,6 @@ const tableColumns = reactive<TableColumn[]>([
     label: '模板名称',
     width: '200px',
     show: true
-  },
-  {
-    field: 'app_id',
-    label: '应用',
-    width: '150px',
-    show: true,
-    formatter: (row: any) => {
-      const app = appOptions.value.find((a) => a.value === row.app_id)
-      return app?.label || row.app_id
-    }
   },
   {
     field: 'is_system',
@@ -258,12 +220,21 @@ const save = async () => {
       if (actionType.value === 'add') {
         res = await addPromptApi(formData)
       } else if (actionType.value === 'edit') {
+        // 更新时需要传递 id
+        if (!formData.id) {
+          ElMessage.error('缺少模板ID')
+          return
+        }
         res = await putPromptApi(formData)
       }
       if (res && res.code === 200) {
+        ElMessage.success(actionType.value === 'add' ? '创建成功' : '更新成功')
         dialogVisible.value = false
         getList()
       }
+    } catch (error: any) {
+      console.error('保存失败:', error)
+      ElMessage.error(error.message || '保存失败')
     } finally {
       saveLoading.value = false
     }

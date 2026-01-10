@@ -13,7 +13,7 @@ from core.dependencies import IdList
 from apps.vadmin.auth.utils.current import AllUserAuth
 from apps.vadmin.auth.utils.validation.auth import Auth
 from .. import schemas, crud, params
-from utils.file_manage import FileManage
+from utils.file.minio_storage import MinIOStorage, MinIOConf
 from application import settings
 
 app = APIRouter()
@@ -27,10 +27,10 @@ async def get_datasets(
     auth: Auth = Depends(AllUserAuth())
 ):
     """获取知识库列表"""
-    filters = p.to_filter()
-    datas, count = await crud.DatasetDal(auth.db).get_datasets_with_count(
-        params=filters,
-        v_return_count=True
+    datas, count = await crud.DatasetDal(auth.db).get_datas(
+        **p.dict(),
+        v_return_count=True,
+        v_schema=schemas.DatasetOut
     )
     return SuccessResponse(datas, count=count)
 
@@ -138,11 +138,12 @@ async def get_documents(
     auth: Auth = Depends(AllUserAuth())
 ):
     """获取指定知识库的文档列表"""
-    filters = p.to_filter()
-    datas, count = await crud.DocumentDal(auth.db).get_documents_by_dataset(
-        dataset_id=dataset_id,
-        params=filters,
-        v_return_count=True
+    filter_dict = p.dict()
+    filter_dict["dataset_id"] = dataset_id
+    datas, count = await crud.DocumentDal(auth.db).get_datas(
+        **filter_dict,
+        v_return_count=True,
+        v_schema=schemas.DocumentOut
     )
     return SuccessResponse(datas, count=count)
 
@@ -189,13 +190,24 @@ async def upload_document(
         # 读取文件内容
         file_content = await file.read()
         file_size = len(file_content)
-
-        # 上传到 MinIO
-        file_manage = FileManage()
-        file_url = await file_manage.upload_file(
-            file_content=file_content,
-            file_name=file.filename,
-            path=f"datasets/{dataset_id}"
+        
+        # 上传到 MinIO（直接使用文件内容）
+        minio_config = MinIOConf(**settings.MINIO_CONFIG)
+        minio_storage = MinIOStorage(minio_config)
+        
+        # 创建临时 UploadFile 对象用于上传
+        from io import BytesIO
+        from fastapi import UploadFile as FastAPIUploadFile
+        temp_file = FastAPIUploadFile(
+            filename=file.filename,
+            file=BytesIO(file_content),
+            size=file_size,
+            headers=file.headers
+        )
+        
+        file_url = await minio_storage.upload_file(
+            path=f"datasets/{dataset_id}",
+            file=temp_file
         )
 
         # 创建文档记录
@@ -292,7 +304,6 @@ async def start_indexing(
 
     # 触发 Celery 后台任务
     from apps.rag.tasks.indexing import index_document_task
-    from application import settings
     
     # 获取 embedding 配置（可以从知识库或环境变量获取）
     embedding_provider = dataset_obj.embedding_model_provider or "openai"

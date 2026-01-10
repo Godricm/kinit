@@ -27,3 +27,7 @@ class AppParams(QueryParams):
         self.status = status
         self.is_public = is_public
 
+
+
+
+

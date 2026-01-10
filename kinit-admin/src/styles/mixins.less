@@ -1,0 +1,50 @@
+// 设计系统混入函数
+
+// 卡片样式混入
+.card-base() {
+  background: var(--card-bg);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--card-shadow);
+  transition: all var(--transition-duration-base) var(--transition-ease);
+}
+
+.card-hover() {
+  &:hover {
+    box-shadow: var(--card-hover-shadow);
+    transform: translateY(-2px);
+  }
+}
+
+// 文本省略混入
+.text-ellipsis(@lines: 1) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  
+  &-multiline {
+    display: -webkit-box;
+    -webkit-line-clamp: @lines;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+  }
+}
+
+// Flex布局混入
+.flex-center() {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between() {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+// 响应式混入（简化版本，避免使用 when 语法）
+// 使用示例：
+// @media (max-width: 767px) { ... } // 移动端
+// @media (min-width: 768px) and (max-width: 1023px) { ... } // 平板
+// @media (min-width: 1024px) { ... } // 桌面端
+

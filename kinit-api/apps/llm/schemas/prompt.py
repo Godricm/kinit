@@ -12,8 +12,7 @@ from typing import Any, List
 
 
 class PromptTemplateBase(BaseModel):
-    """提示词模板基础模型"""
-    app_id: int = Field(..., description="应用ID")
+    """提示词模板基础模型 - 完全独立，不关联应用"""
     name: str = Field(..., description="模板名称")
     content: str = Field(..., description="Prompt内容")
     variables: List[str] | None = Field(None, description="变量列表")
@@ -33,11 +32,14 @@ class PromptTemplateUpdate(BaseModel):
     is_system: bool | None = None
 
 
-class PromptTemplateSimpleOut(PromptTemplateBase):
+class PromptTemplateSimpleOut(BaseModel):
     """提示词模板简单输出"""
     model_config = ConfigDict(from_attributes=True)
     
     id: int
+    name: str
+    content: str
+    variables: List[str] | None
     is_system: bool
     create_datetime: DatetimeStr
     update_datetime: DatetimeStr
@@ -59,4 +61,7 @@ class PromptTestResponse(BaseModel):
     rendered_content: str = Field(..., description="渲染后的内容")
     variables: List[str] = Field(..., description="提取的变量列表")
     missing_variables: List[str] = Field(default_factory=list, description="缺失的变量列表")
+
+
+
 

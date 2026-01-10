@@ -17,7 +17,7 @@ from ..utils.prompt_parser import PromptParser
 
 
 class PromptDal(DalBase):
-    """提示词模板数据访问层"""
+    """提示词模板数据访问层 - 完全独立，不关联应用"""
     
     def __init__(self, db: AsyncSession):
         super(PromptDal, self).__init__()
@@ -41,32 +41,24 @@ class PromptDal(DalBase):
         :param v_schema: 指定的序列化对象
         :return: 创建的数据
         """
-        # 检查应用是否存在
-        from ..crud.app import AppDal
-        app = await AppDal(self.db).get_data(data.app_id, v_return_none=True)
-        if not app:
-            raise CustomException(f"应用 ID {data.app_id} 不存在", code=status.HTTP_ERROR)
-        
         # 自动提取变量（如果没有提供）
         variables = data.variables
         if variables is None:
             variables = PromptParser.extract_variables(data.content)
         
-        # 检查同一应用下名称是否重复
+        # 检查名称是否重复（全局唯一）
         existing = await self.get_data(
-            app_id=data.app_id,
             name=data.name,
             v_return_none=True
         )
         if existing:
             raise CustomException(
-                f"应用 '{app.name}' 下已存在模板名称 '{data.name}'",
+                f"已存在模板名称 '{data.name}'",
                 code=status.HTTP_ERROR
             )
         
         # 创建数据对象
         obj_data = {
-            "app_id": data.app_id,
             "name": data.name,
             "content": data.content,
             "variables": variables,
@@ -101,13 +93,12 @@ class PromptDal(DalBase):
         # 如果更新名称，检查是否重复
         if data.name and data.name != obj.name:
             existing = await self.get_data(
-                app_id=obj.app_id,
                 name=data.name,
                 v_return_none=True
             )
-            if existing:
+            if existing and existing.id != data_id:
                 raise CustomException(
-                    f"应用下已存在模板名称 '{data.name}'",
+                    f"已存在模板名称 '{data.name}'",
                     code=status.HTTP_ERROR
                 )
         
@@ -122,4 +113,3 @@ class PromptDal(DalBase):
         await self.flush(obj)
         
         return await self.out_dict(obj, None, v_return_obj, v_schema)
-

@@ -6,6 +6,7 @@
 # @IDE            : PyCharm
 # @desc           : 知识库查询参数
 
+from fastapi import Depends, Query
 from core.dependencies import Paging, QueryParams
 
 
@@ -14,33 +15,19 @@ class DatasetParams(QueryParams):
 
     def __init__(
         self,
-        name: str | None = None,
-        indexing_technique: str | None = None,
-        permission: str | None = None,
-        created_by: int | None = None,
-        page: int = 1,
-        limit: int = 10
+        name: str | None = Query(None, title="知识库名称"),
+        indexing_technique: str | None = Query(None, title="索引技术"),
+        permission: str | None = Query(None, title="权限"),
+        created_by: int | None = Query(None, title="创建人ID"),
+        params: Paging = Depends()
     ):
-        super().__init__(page=page, limit=limit)
-        self.name = name
+        super().__init__(params)
+        self.name = ("like", name) if name else None
         self.indexing_technique = indexing_technique
         self.permission = permission
         self.created_by = created_by
         self.v_order = "desc"
         self.v_order_field = "create_datetime"
-
-    def to_filter(self) -> dict:
-        """转换为过滤条件"""
-        filters = {}
-        if self.name:
-            filters["name__contains"] = self.name
-        if self.indexing_technique:
-            filters["indexing_technique"] = self.indexing_technique
-        if self.permission:
-            filters["permission"] = self.permission
-        if self.created_by:
-            filters["created_by"] = self.created_by
-        return filters
 
 
 class DocumentParams(QueryParams):
@@ -48,35 +35,16 @@ class DocumentParams(QueryParams):
 
     def __init__(
         self,
-        dataset_id: int | None = None,
-        name: str | None = None,
-        file_type: str | None = None,
-        indexing_status: str | None = None,
-        created_by: int | None = None,
-        page: int = 1,
-        limit: int = 10
+        name: str | None = Query(None, title="文档名称"),
+        file_type: str | None = Query(None, title="文件类型"),
+        indexing_status: str | None = Query(None, title="索引状态"),
+        created_by: int | None = Query(None, title="创建人ID"),
+        params: Paging = Depends()
     ):
-        super().__init__(page=page, limit=limit)
-        self.dataset_id = dataset_id
-        self.name = name
+        super().__init__(params)
+        self.name = ("like", name) if name else None
         self.file_type = file_type
         self.indexing_status = indexing_status
         self.created_by = created_by
         self.v_order = "desc"
         self.v_order_field = "create_datetime"
-
-    def to_filter(self) -> dict:
-        """转换为过滤条件"""
-        filters = {}
-        if self.dataset_id:
-            filters["dataset_id"] = self.dataset_id
-        if self.name:
-            filters["name__contains"] = self.name
-        if self.file_type:
-            filters["file_type"] = self.file_type
-        if self.indexing_status:
-            filters["indexing_status"] = self.indexing_status
-        if self.created_by:
-            filters["created_by"] = self.created_by
-        return filters
-

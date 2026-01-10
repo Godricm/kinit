@@ -140,3 +140,7 @@ class AppDal(DalBase):
         await self.flush(obj)
         return await self.out_dict(obj)
 
+
+
+
+

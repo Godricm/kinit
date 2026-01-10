@@ -155,6 +155,69 @@ class ProviderConnectionTester:
         else:
             raise CustomException(f"不支持的提供商类型: {provider_type}", code=status.HTTP_ERROR)
 
+    @staticmethod
+    async def fetch_openai_models(config: ProviderConfig) -> dict:
+        """获取 OpenAI 模型列表"""
+        base_url = config.base_url or "https://api.openai.com/v1"
+
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    f"{base_url}/models",
+                    headers={
+                        "Authorization": f"Bearer {config.api_key}",
+                        "Content-Type": "application/json"
+                    }
+                )
+
+                if response.status_code == 200:
+                    return response.json()
+                elif response.status_code == 401:
+                    raise CustomException("API Key 无效或已过期", code=status.HTTP_ERROR)
+                elif response.status_code == 403:
+                    raise CustomException("API Key 无权限访问", code=status.HTTP_ERROR)
+                else:
+                    error_msg = response.json().get("error", {}).get("message", "获取模型列表失败")
+                    raise CustomException(f"获取模型列表失败: {error_msg}", code=status.HTTP_ERROR)
+
+        except httpx.TimeoutException:
+            raise CustomException("连接超时，请检查网络或 Base URL", code=status.HTTP_ERROR)
+        except httpx.ConnectError:
+            raise CustomException("无法连接到服务器，请检查 Base URL", code=status.HTTP_ERROR)
+        except Exception as e:
+            if isinstance(e, CustomException):
+                raise
+            raise CustomException(f"获取模型列表失败: {str(e)}", code=status.HTTP_ERROR)
+
+    @staticmethod
+    async def fetch_anthropic_models(config: ProviderConfig) -> dict:
+        """获取 Anthropic 模型列表（Anthropic 没有公开的模型列表 API，返回预定义列表）"""
+        # Anthropic 没有公开的模型列表 API
+        # 返回预定义的模型列表
+        return {
+            "data": [
+                {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet"},
+                {"id": "claude-3-opus-20240229", "name": "Claude 3 Opus"},
+                {"id": "claude-3-sonnet-20240229", "name": "Claude 3 Sonnet"},
+                {"id": "claude-3-haiku-20240307", "name": "Claude 3 Haiku"},
+            ]
+        }
+
+    @staticmethod
+    async def fetch_provider_models(provider_type: str, config: ProviderConfig) -> dict:
+        """获取提供商模型列表"""
+        if provider_type == "openai":
+            return await ProviderConnectionTester.fetch_openai_models(config)
+        elif provider_type == "anthropic":
+            return await ProviderConnectionTester.fetch_anthropic_models(config)
+        elif provider_type == "custom":
+            # 自定义提供商返回空列表
+            return {"data": []}
+        else:
+            return {"data": []}
+
+
+
 
 
 

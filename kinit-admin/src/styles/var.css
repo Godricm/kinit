@@ -56,8 +56,149 @@
   --app-footer-height: 50px;
 
   --transition-time-02: 0.2s;
+
+  /* ============ Design System Variables ============ */
+  
+  /* 颜色系统 - 主色调 */
+  --color-primary: #409EFF;
+  --color-primary-light-3: #79BBFF;
+  --color-primary-light-5: #A0CFFF;
+  --color-primary-light-7: #C6E2FF;
+  --color-primary-light-8: #D9ECFF;
+  --color-primary-light-9: #ECF5FF;
+  --color-primary-dark-2: #337ECC;
+
+  /* 功能色 */
+  --color-success: #67C23A;
+  --color-warning: #E6A23C;
+  --color-danger: #F56C6C;
+  --color-info: #909399;
+
+  /* 文本颜色 */
+  --text-primary: #303133;
+  --text-regular: #606266;
+  --text-secondary: #909399;
+  --text-placeholder: #C0C4CC;
+
+  /* 边框颜色 */
+  --border-base: #DCDFE6;
+  --border-light: #E4E7ED;
+  --border-lighter: #EBEEF5;
+  --border-extra-light: #F2F6FC;
+
+  /* 背景颜色 */
+  --bg-primary: #FFFFFF;
+  --bg-secondary: #F5F7FA;
+  --bg-tertiary: #FAFAFA;
+  --bg-disabled: #F5F7FA;
+  --bg-body: #F5F7FA;
+  --bg-container: #FFFFFF;
+
+  /* 卡片和容器 */
+  --card-bg: #FFFFFF;
+  --card-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  --card-hover-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.15);
+  --card-bg-hover: #F9FAFB;
+  
+  /* Dify 风格的特殊圆角 */
+  --radius-10: 10px; /* 操作按钮圆角 */
+  
+  /* 文本颜色扩展 */
+  --text-tertiary: #C0C4CC;
+  
+  /* 阴影系统扩展（基于 Dify） */
+  --shadow-xs-dify: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm-dify: 0 2px 4px rgba(0, 0, 0, 0.08);
+  --shadow-md-dify: 0 4px 8px rgba(0, 0, 0, 0.12);
+  --shadow-lg-dify: 0 8px 16px rgba(0, 0, 0, 0.16);
+  
+  /* 操作按钮背景（基于 Dify） */
+  --actionbar-bg: rgba(255, 255, 255, 0.8);
+  --actionbar-border: rgba(0, 0, 0, 0.08);
+  --actionbar-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+  
+  /* 状态背景色 */
+  --state-base-hover: rgba(0, 0, 0, 0.04);
+  --state-accent-active: rgba(64, 158, 255, 0.1);
+
+  /* 间距系统 (8px基准网格) */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+  --spacing-3xl: 64px;
+
+  /* 圆角系统 */
+  --border-radius-xs: 2px;
+  --border-radius-sm: 4px;
+  --border-radius-base: 6px;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --border-radius-xl: 16px;
+  --border-radius-round: 50%;
+
+  /* 阴影系统 */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.08);
+  --shadow-base: 0 2px 12px rgba(0, 0, 0, 0.1);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.15);
+  --shadow-xl: 0 12px 32px rgba(0, 0, 0, 0.18);
+
+  /* 过渡动画 */
+  --transition-duration-fast: 0.15s;
+  --transition-duration-base: 0.2s;
+  --transition-duration-slow: 0.3s;
+  --transition-ease: ease-in-out;
+  --transition-ease-in: ease-in;
+  --transition-ease-out: ease-out;
+
+  /* 字体系统 */
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, 
+                 "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", 
+                 "Microsoft YaHei", sans-serif;
+  --font-family-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", 
+                      Consolas, "Courier New", monospace;
+
+  --font-size-extra-large: 20px;
+  --font-size-large: 18px;
+  --font-size-medium: 16px;
+  --font-size-base: 14px;
+  --font-size-small: 13px;
+  --font-size-extra-small: 12px;
+
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-base: 1.5;
+  --line-height-tight: 1.4;
+  --line-height-loose: 1.6;
+
+  /* 响应式断点 (仅用于CSS变量，实际媒体查询在Less中使用) */
+  --breakpoint-xs: 0px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
 }
 
 .dark {
   --app-content-bg-color: var(--el-bg-color);
+  
+  /* 深色模式下的设计变量调整 */
+  --bg-body: var(--el-bg-color-page);
+  --bg-container: var(--el-bg-color);
+  --text-primary: var(--el-text-color-primary);
+  --text-regular: var(--el-text-color-regular);
+  --text-secondary: var(--el-text-color-secondary);
+  --text-placeholder: var(--el-text-color-placeholder);
+  --border-base: var(--el-border-color);
+  --border-light: var(--el-border-color-light);
+  --border-lighter: var(--el-border-color-lighter);
 }

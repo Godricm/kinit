@@ -66,7 +66,13 @@ def index_document_task(self, document_id: int, embedding_provider: str = None, 
     import asyncio
     
     # 在 Celery Worker 中运行异步任务
-    loop = asyncio.get_event_loop()
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        # 如果没有事件循环，创建一个新的
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    
     return loop.run_until_complete(
         _index_document_async(self, document_id, embedding_provider, embedding_api_key)
     )
@@ -212,17 +218,23 @@ async def _index_document_async(task: DatabaseTask, document_id: int, embedding_
 
 
 @celery_app.task(name='apps.rag.tasks.indexing.batch_index_documents')
-def batch_index_documents_task(document_ids: list[int]):
+def batch_index_documents_task(document_ids: list[int], embedding_provider: str = None, embedding_api_key: str = None):
     """
     批量索引文档
 
     Args:
         document_ids: 文档 ID 列表
+        embedding_provider: Embedding 提供商
+        embedding_api_key: API 密钥
     """
     results = []
     for doc_id in document_ids:
         # 触发单个文档索引任务
-        task_result = index_document_task.delay(doc_id)
+        task_result = index_document_task.delay(
+            document_id=doc_id,
+            embedding_provider=embedding_provider,
+            embedding_api_key=embedding_api_key
+        )
         results.append({
             'document_id': doc_id,
             'task_id': task_result.id
@@ -244,7 +256,13 @@ def reindex_dataset_task(dataset_id: int):
     """
     import asyncio
     
-    loop = asyncio.get_event_loop()
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        # 如果没有事件循环，创建一个新的
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    
     return loop.run_until_complete(_reindex_dataset_async(dataset_id))
 
 
@@ -252,13 +270,17 @@ async def _reindex_dataset_async(dataset_id: int):
     """
     重建知识库索引（异步）
     """
-    from core.celery_app import celery_app
     from apps.rag.crud.document import DocumentDal
     from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
     from sqlalchemy.orm import sessionmaker
     
     # 创建数据库会话
-    engine = create_async_engine(settings.SQLALCHEMY_DATABASE_URL)
+    engine = create_async_engine(
+        settings.SQLALCHEMY_DATABASE_URL,
+        echo=False,
+        pool_pre_ping=True,
+        pool_recycle=3600
+    )
     session_factory = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     
     async with session_factory() as db:
@@ -267,13 +289,26 @@ async def _reindex_dataset_async(dataset_id: int):
             doc_dal = DocumentDal(db)
             documents = await doc_dal.get_datas(
                 dataset_id=dataset_id,
-                v_return_count=False
+                v_return_count=False,
+                v_schema=None
             )
             
             # 触发批量索引
             document_ids = [doc.id for doc in documents]
             if document_ids:
-                batch_index_documents_task.delay(document_ids)
+                # 获取知识库的 embedding 配置
+                from apps.rag.crud.dataset import DatasetDal
+                dataset_dal = DatasetDal(db)
+                dataset_obj = await dataset_dal.get_data(dataset_id, v_schema=None, v_return_none=True)
+                
+                embedding_provider = dataset_obj.embedding_model_provider if dataset_obj else None
+                embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
+                
+                batch_index_documents_task.delay(
+                    document_ids=document_ids,
+                    embedding_provider=embedding_provider,
+                    embedding_api_key=embedding_api_key
+                )
             
             logger.info(f"知识库 {dataset_id} 的 {len(document_ids)} 个文档已加入索引队列")
             

@@ -11,6 +11,7 @@ from .app import *
 from .prompt import *
 from .conversation import *
 from .chat import *
+from .model import *
 
 
 
