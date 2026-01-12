@@ -275,23 +275,40 @@ const submit = async () => {
   const formData = await getFormData()
   if (!formData) return false
 
-  // 处理配置数据
+  // 处理配置数据 - 从嵌套的config对象或扁平的config.xxx字段中获取
   const config: any = {}
-  if (formData['config.api_key']) {
+  
+  // 尝试从嵌套对象获取
+  if (formData.config?.api_key) {
+    config.api_key = formData.config.api_key
+  } else if (formData['config.api_key']) {
+    // 兼容扁平结构
     config.api_key = formData['config.api_key']
   }
-  if (formData['config.base_url']) {
+  
+  if (formData.config?.base_url) {
+    config.base_url = formData.config.base_url
+  } else if (formData['config.base_url']) {
     config.base_url = formData['config.base_url']
   }
-  if (formData['config.organization_id']) {
+  
+  if (formData.config?.organization_id) {
+    config.organization_id = formData.config.organization_id
+  } else if (formData['config.organization_id']) {
     config.organization_id = formData['config.organization_id']
   }
 
-  return {
-    ...formData,
+  // 构建提交数据（移除扁平的config.xxx字段）
+  const submitData: any = {
+    name: formData.name,
+    type: formData.type,
+    icon: formData.icon,
+    description: formData.description,
     id: props.currentRow?.id,
-    config: Object.keys(config).length > 0 ? config : undefined
+    config: Object.keys(config).length > 0 ? config : {}
   }
+
+  return submitData
 }
 
 defineExpose({
