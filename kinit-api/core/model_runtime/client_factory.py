@@ -115,6 +115,9 @@ class LLMClientFactory:
         :return: LLM 客户端实例
         :raises ValueError: 不支持的提供商类型
         """
+        # 标准化provider_type：去除空格并转为小写
+        provider_type = provider_type.strip().lower() if provider_type else ""
+        
         # 如果未提供base_url，使用默认值
         if base_url is None:
             base_url = cls.DEFAULT_BASE_URLS.get(provider_type)
