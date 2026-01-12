@@ -40,7 +40,7 @@ class ChatService:
     
     def _get_llm_client(self, provider: models.LLMProvider, provider_config: dict) -> LLMClient:
         """获取 LLM 客户端"""
-        config = self.encrypter.decrypt(provider.config_encrypted)
+        config = self.encrypter.decrypt_config(provider.config_encrypted)
         
         if provider.type == "openai":
             return OpenAIClient(
@@ -99,7 +99,9 @@ class ChatService:
     
     async def _create_message(
         self,
-        conversation: models.Conversation,
+        conversation_id: int,
+        conversation_uuid: str,
+        from_source: str,
         role: str,
         content: str,
         model_provider: Optional[str] = None,
@@ -109,11 +111,11 @@ class ChatService:
         """创建消息"""
         msg = models.Message(
             uuid=str(uuid.uuid4()),
-            conversation_id=conversation.id,
-            conversation_uuid=conversation.uuid,
+            conversation_id=conversation_id,
+            conversation_uuid=conversation_uuid,
             role=role,
             content=content,
-            from_source=conversation.from_source,
+            from_source=from_source,
             model_provider=model_provider,
             model_id=model_id,
             status="normal",
@@ -126,15 +128,15 @@ class ChatService:
     
     async def _update_conversation_after_message(
         self,
-        conversation: models.Conversation,
-        message: models.Message
+        conversation_id: int,
+        message_id: int
     ):
         """消息后更新对话"""
         await self.db.execute(
             update(models.Conversation)
-            .where(models.Conversation.id == conversation.id)
+            .where(models.Conversation.id == conversation_id)
             .values(
-                last_message_id=message.id,
+                last_message_id=message_id,
                 dialogue_count=models.Conversation.dialogue_count + 1
             )
         )
@@ -193,18 +195,24 @@ class ChatService:
         
         # === 4. 保存用户消息 ===
         user_msg = await self._create_message(
-            conversation=conv,
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
             role="user",
             content=request.message,
             model_provider=provider.type,
             model_id=model_id
         )
-        await self.db.commit()
+        
+        # 在 commit 之前获取需要的 ID，避免事务关闭后访问
+        conv_id = conv.id
+        conv_uuid = conv.uuid
+        conv_from_source = conv.from_source
         
         # === 5. 获取历史消息 ===
         history_result = await self.db.execute(
             select(models.Message)
-            .where(models.Message.conversation_id == conv.id)
+            .where(models.Message.conversation_id == conv_id)
             .order_by(models.Message.create_datetime)
             .limit(20)  # 保留最近20条消息
         )
@@ -226,18 +234,26 @@ class ChatService:
         
         # === 7. 创建助手消息（占位） ===
         assistant_msg = await self._create_message(
-            conversation=conv,
+            conversation_id=conv_id,
+            conversation_uuid=conv_uuid,
+            from_source=conv_from_source,
             role="assistant",
             content="",  # 初始为空，流式填充
             model_provider=provider.type,
             model_id=model_id
         )
+        
+        # 在 commit 之前获取助手消息的 ID 和 UUID
+        assistant_msg_id = assistant_msg.id
+        assistant_msg_uuid = assistant_msg.uuid
+        
+        # 现在一次性 commit 所有数据库操作
         await self.db.commit()
         
         # === 8. 初始化事件生成器 ===
         event_generator = StreamEventGenerator(
-            conversation_id=conv.uuid,
-            message_id=assistant_msg.uuid
+            conversation_id=conv_uuid,
+            message_id=assistant_msg_uuid
         )
         
         # === 9. 调用 LLM ===
@@ -327,7 +343,7 @@ class ChatService:
             # === 11. 更新助手消息 ===
             await self.db.execute(
                 update(models.Message)
-                .where(models.Message.id == assistant_msg.id)
+                .where(models.Message.id == assistant_msg_id)
                 .values(
                     content=accumulated_content,
                     message_tokens=prompt_tokens,
@@ -338,7 +354,7 @@ class ChatService:
             )
             
             # === 12. 更新对话 ===
-            await self._update_conversation_after_message(conv, assistant_msg)
+            await self._update_conversation_after_message(conv_id, assistant_msg_id)
             
             if request.stream:
                 # === 发送 Token 使用统计 ===
@@ -365,13 +381,13 @@ class ChatService:
                 # === 非流式直接返回完整响应 ===
                 event = StreamEvent.create_message_event(
                     content=accumulated_content,
-                    conversation_id=conv.uuid,
-                    message_id=assistant_msg.uuid,
+                    conversation_id=conv_uuid,
+                    message_id=assistant_msg_uuid,
                     role="assistant"
                 )
                 event.data.update({
-                    "conversation_id_int": conv.id,  # 兼容旧版
-                    "message_id_int": assistant_msg.id,  # 兼容旧版
+                    "conversation_id_int": conv_id,  # 兼容旧版
+                    "message_id_int": assistant_msg_id,  # 兼容旧版
                     "finish_reason": finish_reason,
                     "usage": {
                         "prompt_tokens": prompt_tokens,
@@ -386,7 +402,7 @@ class ChatService:
             # === 错误处理 ===
             await self.db.execute(
                 update(models.Message)
-                .where(models.Message.id == assistant_msg.id)
+                .where(models.Message.id == assistant_msg_id)
                 .values(
                     status="error",
                     error=str(e)

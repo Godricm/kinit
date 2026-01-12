@@ -281,7 +281,7 @@ const hasConfiguredModel = computed(() => {
   if (!props.app?.config) return false
   const config = props.app.config
   // 检查是否配置了模型供应商和模型ID
-  return !!(config.model_provider && config.model_id)
+  return !!(config.provider_id && config.model_id)
 })
 
 // 格式化时间
