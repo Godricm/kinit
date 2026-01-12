@@ -89,17 +89,17 @@ const formSchema = reactive<FormSchema[]>([
         { label: 'OpenAI (GPT系列)', value: 'openai' },
         { label: 'Anthropic (Claude系列)', value: 'anthropic' },
         { label: 'Mistral AI', value: 'mistral' },
-        
+
         // 国产LLM
         { label: '阿里云通义千问 (Qwen)', value: 'qwen' },
         { label: '智谱AI (ChatGLM)', value: 'glm' },
         { label: '月之暗面 (Kimi)', value: 'moonshot' },
         { label: '零一万物 (Yi)', value: 'yi' },
         { label: '深度求索 (DeepSeek)', value: 'deepseek' },
-        
+
         // 本地部署
         { label: 'Ollama (本地部署)', value: 'ollama' },
-        
+
         // 自定义
         { label: '自定义', value: 'custom' }
       ],
