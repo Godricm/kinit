@@ -175,9 +175,17 @@ const handleSubmit = async () => {
   })
 }
 
-const handleClosed = () => {
+const handleClosed = async () => {
   currentRow.value = null
-  formMethods.resetForm()
+  // 重置表单
+  const formRef = await getElFormExpose()
+  formRef?.resetFields()
+  // 重新设置默认值
+  await setValues({
+    indexing_technique: 'high_quality',
+    permission: 'only_me',
+    data_source_type: 'manual'
+  })
 }
 
 defineExpose({ open })

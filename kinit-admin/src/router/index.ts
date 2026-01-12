@@ -175,6 +175,27 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
         }
       }
     ]
+  },
+  // RAG 知识库相关路由
+  {
+    path: '/rag',
+    component: Layout,
+    name: 'RAG',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: 'datasets',
+        name: 'RAGDatasets',
+        component: () => import('@/views/RAG/Dataset/Dataset.vue'),
+        meta: {
+          title: '知识库管理',
+          noCache: true,
+          noTagsView: false
+        }
+      }
+    ]
   }
 ]
 
