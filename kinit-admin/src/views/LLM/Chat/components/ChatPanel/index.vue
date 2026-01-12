@@ -394,9 +394,8 @@ const handleKeyDown = (e: KeyboardEvent) => {
 }
 
 // 滚动状态管理
-const userScrolledRef = ref(false) // 用户是否手动滚动过
-const isAutoScrollingRef = ref(false) // 是否正在自动滚动
-const SCROLL_THRESHOLD = 100 // 距离底部多少px内算作底部
+const userScrolledUp = ref(false) // 用户是否向上滚动过
+const SCROLL_THRESHOLD = 150 // 距离底部多少px内算作底部
 
 // 检查是否在底部附近
 const isNearBottom = (): boolean => {
@@ -411,23 +410,21 @@ const isNearBottom = (): boolean => {
 
 // 输入框聚焦
 const handleInputFocus = () => {
-  scrollToBottom()
+  // 聚焦时如果不在底部，滚动到底部
+  if (!isNearBottom()) {
+    scrollToBottom()
+  }
 }
 
 // 处理滚动
 const handleScroll = () => {
-  // 如果正在自动滚动，不更新用户滚动状态
-  if (isAutoScrollingRef.value) {
-    return
-  }
-
   // 检测用户是否在底部附近
   if (isNearBottom()) {
     // 用户在底部附近，恢复自动滚动
-    userScrolledRef.value = false
+    userScrolledUp.value = false
   } else {
     // 用户向上滚动查看历史，标记为用户手动滚动
-    userScrolledRef.value = true
+    userScrolledUp.value = true
   }
 }
 
@@ -535,7 +532,7 @@ const loadMessages = async () => {
         error: msg.error
       }))
       // 加载消息后重置滚动状态并强制滚动到底部
-      userScrolledRef.value = false
+      userScrolledUp.value = false
       scrollToBottom(true)
     }
   } catch (error: any) {
@@ -568,7 +565,7 @@ const sendMessage = async () => {
   }
   messages.value.push(userMessage)
   // 发送消息时强制滚动到底部
-  userScrolledRef.value = false
+  userScrolledUp.value = false
   scrollToBottom(true)
 
   // 发送到后端
@@ -594,7 +591,7 @@ const sendMessage = async () => {
       }
       messages.value.push(assistantMessage)
       // 收到回复时强制滚动到底部
-      userScrolledRef.value = false
+      userScrolledUp.value = false
       scrollToBottom(true)
     } else {
       throw new Error(res.message || '发送失败')
@@ -623,8 +620,8 @@ const sendMessage = async () => {
 
 // 滚动到底部
 const scrollToBottom = (force = false) => {
-  // 如果用户手动滚动过且不是强制滚动，则不自动滚动
-  if (userScrolledRef.value && !force) {
+  // 如果用户向上滚动过且不是强制滚动，则不自动滚动
+  if (userScrolledUp.value && !force) {
     return
   }
 
@@ -632,20 +629,10 @@ const scrollToBottom = (force = false) => {
     if (scrollContainer.value) {
       const scrollbarRef = scrollContainer.value.$refs?.wrapRef as HTMLElement
       if (scrollbarRef) {
-        isAutoScrollingRef.value = true
         scrollbarRef.scrollTo({
           top: scrollbarRef.scrollHeight,
           behavior: 'smooth'
         })
-
-        // 滚动完成后重置标记
-        setTimeout(() => {
-          isAutoScrollingRef.value = false
-          // 滚动到底部后，重置用户滚动状态
-          if (isNearBottom()) {
-            userScrolledRef.value = false
-          }
-        }, 300)
       }
     }
   })
@@ -655,7 +642,7 @@ const scrollToBottom = (force = false) => {
 watch(
   () => messages.value.length,
   () => {
-    // 只有在用户没有手动滚动时才自动滚动
+    // 只有在用户没有向上滚动时才自动滚动
     scrollToBottom()
   }
 )
@@ -665,7 +652,7 @@ watch(
   () => messages.value,
   () => {
     // 流式更新时，如果用户在底部，自动滚动
-    if (isNearBottom() || !userScrolledRef.value) {
+    if (isNearBottom() || !userScrolledUp.value) {
       scrollToBottom()
     }
   },
@@ -678,11 +665,11 @@ watch(
   (newId) => {
     if (newId) {
       // 切换对话时重置滚动状态
-      userScrolledRef.value = false
+      userScrolledUp.value = false
       loadMessages()
     } else {
       messages.value = []
-      userScrolledRef.value = false
+      userScrolledUp.value = false
     }
   },
   { immediate: true }
