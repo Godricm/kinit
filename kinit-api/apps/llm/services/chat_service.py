@@ -40,7 +40,7 @@ class ChatService:
         self.db = db
         self.encrypter = get_encrypter()
     
-    def _get_llm_client(self, provider: models.LLMProvider, provider_config: dict) -> LLMClient:
+    def _get_llm_client(self, provider_type: str, config_encrypted: str, provider_config: dict) -> LLMClient:
         """
         获取 LLM 客户端（使用工厂模式）
         
@@ -54,12 +54,16 @@ class ChatService:
         - deepseek: 深度求索 DeepSeek
         - mistral: Mistral AI
         - ollama: Ollama本地部署
+        
+        :param provider_type: 提供商类型
+        :param config_encrypted: 加密的配置字符串
+        :param provider_config: 提供商配置（用于覆盖）
         """
-        config = self.encrypter.decrypt_config(provider.config_encrypted)
+        config = self.encrypter.decrypt_config(config_encrypted)
         
         try:
             return LLMClientFactory.create_client(
-                provider_type=provider.type,
+                provider_type=provider_type,
                 api_key=config.get("api_key", provider_config.get("api_key")),
                 base_url=config.get("base_url", provider_config.get("base_url")),
                 organization_id=config.get("organization_id")  # OpenAI特有参数
@@ -220,6 +224,9 @@ class ChatService:
         conv_uuid = conv.uuid
         conv_from_source = conv.from_source
         
+        # 在 commit 之前获取 provider 的配置，避免事务关闭后访问
+        provider_config_encrypted = provider.config_encrypted
+        
         # === 5. RAG 检索（如果应用配置了知识库）===
         rag_context = ""
         dataset_ids = app.config.get("dataset_ids", []) if app.config else []
@@ -322,7 +329,7 @@ class ChatService:
         )
         
         # === 9. 调用 LLM ===
-        client = self._get_llm_client(provider, provider_config or {})
+        client = self._get_llm_client(provider.type, provider_config_encrypted, provider_config or {})
         accumulated_content = ""
         finish_reason = None
         prompt_tokens = 0
