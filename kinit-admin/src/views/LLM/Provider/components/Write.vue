@@ -277,7 +277,7 @@ const submit = async () => {
 
   // 处理配置数据 - 从嵌套的config对象或扁平的config.xxx字段中获取
   const config: any = {}
-  
+
   // 尝试从嵌套对象获取
   if (formData.config?.api_key) {
     config.api_key = formData.config.api_key
@@ -285,13 +285,13 @@ const submit = async () => {
     // 兼容扁平结构
     config.api_key = formData['config.api_key']
   }
-  
+
   if (formData.config?.base_url) {
     config.base_url = formData.config.base_url
   } else if (formData['config.base_url']) {
     config.base_url = formData['config.base_url']
   }
-  
+
   if (formData.config?.organization_id) {
     config.organization_id = formData.config.organization_id
   } else if (formData['config.organization_id']) {
