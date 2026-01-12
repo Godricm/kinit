@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElIcon, ElButton } from 'element-plus'
 import { Document, FolderOpened, Search, Box } from '@element-plus/icons-vue'
 
 interface Props {
