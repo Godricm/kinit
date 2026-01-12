@@ -193,6 +193,10 @@ class ChatService:
                 yield event
             return
         
+        # 立即获取 provider 的所有需要属性，避免后续事务关闭后访问
+        provider_type = provider.type
+        provider_config_encrypted = provider.config_encrypted
+        
         # === 3. 创建或获取对话 ===
         model_id = app.config.get("model_id", "gpt-3.5-turbo")
         system_prompt = request.system_prompt or app.config.get("system_prompt")
@@ -223,10 +227,6 @@ class ChatService:
         conv_id = conv.id
         conv_uuid = conv.uuid
         conv_from_source = conv.from_source
-        
-        # 在 commit 之前获取 provider 的所有需要属性，避免事务关闭后访问
-        provider_type = provider_type
-        provider_config_encrypted = provider.config_encrypted
         
         # === 5. RAG 检索（如果应用配置了知识库）===
         rag_context = ""
