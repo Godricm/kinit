@@ -197,9 +197,17 @@ class ChatService:
         provider_type = provider.type
         provider_config_encrypted = provider.config_encrypted
         
+        # 立即获取 app 的所有配置，避免后续事务关闭后访问
+        app_config = app.config or {}
+        model_id = app_config.get("model_id", "gpt-3.5-turbo")
+        temperature = app_config.get("temperature", 0.7)
+        max_tokens = app_config.get("max_tokens")
+        dataset_ids = app_config.get("dataset_ids", [])
+        rag_top_k = app_config.get("rag_top_k", 4)
+        rag_score_threshold = app_config.get("rag_score_threshold", 0.7)
+        
         # === 3. 创建或获取对话 ===
-        model_id = app.config.get("model_id", "gpt-3.5-turbo")
-        system_prompt = request.system_prompt or app.config.get("system_prompt")
+        system_prompt = request.system_prompt or app_config.get("system_prompt")
         
         conv = await self._get_or_create_conversation(
                 app_id=request.app_id,
@@ -230,7 +238,6 @@ class ChatService:
         
         # === 5. RAG 检索（如果应用配置了知识库）===
         rag_context = ""
-        dataset_ids = app.config.get("dataset_ids", []) if app.config else []
         
         if dataset_ids:
             try:
@@ -241,8 +248,8 @@ class ChatService:
                 rag_results = await retrieval_service.retrieve(
                     dataset_ids=dataset_ids,
                     query=request.message,
-                    top_k=app.config.get("rag_top_k", 4),
-                    score_threshold=app.config.get("rag_score_threshold", 0.7),
+                    top_k=rag_top_k,
+                    score_threshold=rag_score_threshold,
                     embedding_provider=getattr(settings, 'EMBEDDING_PROVIDER', 'openai'),
                     embedding_api_key=getattr(settings, 'OPENAI_API_KEY', None),
                     embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
@@ -341,8 +348,8 @@ class ChatService:
             async for chunk in client.chat_completion(
                 messages=messages,
                 model=model_id,
-                temperature=request.temperature or app.config.get("temperature", 0.7),
-                max_tokens=request.max_tokens or app.config.get("max_tokens"),
+                temperature=request.temperature or temperature,
+                max_tokens=request.max_tokens or max_tokens,
                 stream=request.stream
             ):
                 if request.stream:
