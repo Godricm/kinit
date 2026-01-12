@@ -5,6 +5,7 @@ import { PropType, reactive, watch, ref, onMounted, computed, unref, nextTick } 
 import { getAppApi, putAppApi, addAppApi } from '@/api/llm/app'
 import { getProviderListApi } from '@/api/llm/provider'
 import { getPromptListApi, getPromptApi, testPromptApi } from '@/api/llm/prompt'
+import { getProviderModelListApi } from '@/api/llm/model'
 import { ElMessage, ElInput, ElButton, ElCard } from 'element-plus'
 
 const props = defineProps<{
@@ -35,6 +36,19 @@ const renderedPromptContent = ref<string>('')
 const renderLoading = ref(false)
 const saveLoading = ref(false)
 
+// 级联选择器数据：供应商 -> 模型
+const cascaderOptions = ref<
+  Array<{
+    label: string
+    value: number
+    children: Array<{
+      label: string
+      value: string
+    }>
+  }>
+>([])
+const cascaderValue = ref<[number, string] | null>(null) // [provider_id, model_id]
+
 // 加载提供商列表
 const loadProviders = async () => {
   try {
@@ -49,6 +63,78 @@ const loadProviders = async () => {
     }
   } catch (error) {
     console.error('加载提供商列表失败:', error)
+  }
+}
+
+// 加载级联选择器数据（供应商 -> 模型）
+const loadCascaderData = async () => {
+  try {
+    const res = await getProviderListApi({ page: 1, limit: 100 })
+    if (res.code !== 200 || !res.data) {
+      return
+    }
+
+    const providers = res.data
+    const cascaderData: Array<{
+      label: string
+      value: number
+      children: Array<{
+        label: string
+        value: string
+      }>
+    }> = []
+
+    // 并行加载所有Provider的模型列表
+    const modelPromises = providers.map(async (provider: any) => {
+      try {
+        const modelRes = await getProviderModelListApi(provider.id)
+        const models = modelRes.code === 200 && modelRes.data ? modelRes.data : []
+
+        return {
+          provider,
+          models: models.map((m: any) => ({
+            label: m.model_name || m.model_id,
+            value: m.model_id
+          }))
+        }
+      } catch (error) {
+        console.error(`加载Provider ${provider.id}的模型列表失败:`, error)
+        return {
+          provider,
+          models: []
+        }
+      }
+    })
+
+    const results = await Promise.all(modelPromises)
+
+    // 构建级联数据结构
+    results.forEach(({ provider, models }) => {
+      if (models.length > 0) {
+        cascaderData.push({
+          label: `${provider.name} (${provider.type})`,
+          value: provider.id,
+          children: models
+        })
+      }
+    })
+
+    cascaderOptions.value = cascaderData
+  } catch (error) {
+    console.error('加载级联选择器数据失败:', error)
+  }
+}
+
+// 处理级联选择器变化
+const handleCascaderChange = (value: [number, string] | null) => {
+  cascaderValue.value = value
+  if (value && value.length === 2) {
+    // 将级联值拆分为provider_id和model_id
+    setValue('config.provider_id', value[0])
+    setValue('config.model_id', value[1])
+  } else {
+    setValue('config.provider_id', undefined)
+    setValue('config.model_id', undefined)
   }
 }
 
@@ -250,15 +336,24 @@ watch(
       try {
         const res = await getAppApi(appDetail.id)
         if (res.code === 200 && res.data) {
+          const config = res.data.config || {}
+
+          // 设置级联选择器的值
+          if (config.provider_id && config.model_id) {
+            cascaderValue.value = [config.provider_id, config.model_id]
+            setValue('config.model_cascader', [config.provider_id, config.model_id])
+          }
+
           // 只设置配置相关字段
           setValues({
-            config: res.data.config || {}
+            config: config
           })
+
           // 如果已有 prompt_template_id，加载模板详情
-          if (res.data.config?.prompt_template_id) {
-            await handlePromptTemplateChange(res.data.config.prompt_template_id)
-            if (res.data.config?.prompt_variables) {
-              promptVariables.value = { ...res.data.config.prompt_variables }
+          if (config.prompt_template_id) {
+            await handlePromptTemplateChange(config.prompt_template_id)
+            if (config.prompt_variables) {
+              promptVariables.value = { ...config.prompt_variables }
             }
           }
         }
@@ -274,7 +369,7 @@ watch(
 )
 
 onMounted(async () => {
-  await Promise.all([loadProviders(), loadPromptTemplates()])
+  await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData()])
   // 数据加载后更新表单
   await nextTick()
   updateFormSchema()
@@ -283,27 +378,26 @@ onMounted(async () => {
 // 基础表单配置（公共字段）- 使用 computed 以便访问 ref
 const baseFormSchema = computed<FormSchema[]>(() => [
   {
-    field: 'config.provider_id',
-    label: '提供商',
+    field: 'config.model_cascader',
+    label: '模型配置',
     colProps: {
       span: 24
     },
-    component: 'Select',
+    component: 'Cascader',
     componentProps: {
-      placeholder: '请选择提供商',
-      options: providerOptions.value || [],
-      filterable: true
-    }
-  },
-  {
-    field: 'config.model_id',
-    label: '模型ID',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入模型ID，如：gpt-4, claude-3-sonnet'
+      placeholder: '请选择供应商和模型',
+      options: cascaderOptions.value || [],
+      filterable: true,
+      clearable: true,
+      props: {
+        expandTrigger: 'hover' as const,
+        emitPath: true
+      },
+      on: {
+        change: (value: [number, string] | null) => {
+          handleCascaderChange(value)
+        }
+      }
     }
   },
   {
