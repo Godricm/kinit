@@ -24,20 +24,22 @@ class ProviderConnectionTester:
         :param config: 提供商配置
         :return: 测试结果
         """
-        if not config.api_key:
-            raise CustomException("API Key 不能为空", code=status.HTTP_ERROR)
+        # Ollama本地部署不需要API Key，其他提供商需要
+        # 如果有API Key就进行验证，没有也允许（用于Ollama等本地服务）
         
         base_url = config.base_url or "https://api.openai.com/v1"
         
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
+                # 构建headers，Ollama本地部署不需要Authorization
+                headers = {"Content-Type": "application/json"}
+                if config.api_key:
+                    headers["Authorization"] = f"Bearer {config.api_key}"
+                
                 # 测试列出模型接口
                 response = await client.get(
                     f"{base_url}/models",
-                    headers={
-                        "Authorization": f"Bearer {config.api_key}",
-                        "Content-Type": "application/json"
-                    }
+                    headers=headers
                 )
                 
                 if response.status_code == 200:
@@ -170,12 +172,14 @@ class ProviderConnectionTester:
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
+                # 构建headers，Ollama本地部署不需要Authorization
+                headers = {"Content-Type": "application/json"}
+                if config.api_key:
+                    headers["Authorization"] = f"Bearer {config.api_key}"
+                
                 response = await client.get(
                     f"{base_url}/models",
-                    headers={
-                        "Authorization": f"Bearer {config.api_key}",
-                        "Content-Type": "application/json"
-                    }
+                    headers=headers
                 )
 
                 if response.status_code == 200:
