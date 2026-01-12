@@ -146,7 +146,7 @@ class ChatService:
         conversation_id: int,
         message_id: int
     ):
-        """消息后更新对话"""
+        """消息后更新对话（不提交，由调用者统一提交）"""
         await self.db.execute(
             update(models.Conversation)
             .where(models.Conversation.id == conversation_id)
@@ -155,7 +155,6 @@ class ChatService:
                 dialogue_count=models.Conversation.dialogue_count + 1
             )
         )
-        await self.db.commit()
     
     async def _handle_no_provider_response(
         self,
