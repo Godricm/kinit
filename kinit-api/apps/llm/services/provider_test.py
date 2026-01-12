@@ -216,14 +216,55 @@ class ProviderConnectionTester:
         }
 
     @staticmethod
+    async def fetch_ollama_models(config: ProviderConfig) -> dict:
+        """获取 Ollama 模型列表（使用Ollama原生API）"""
+        base_url = config.base_url or "http://localhost:11434"
+        # 移除末尾的/v1（如果有）
+        if base_url.endswith("/v1"):
+            base_url = base_url[:-3]
+        
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                # 使用Ollama原生API: /api/tags
+                response = await client.get(f"{base_url}/api/tags")
+                
+                if response.status_code == 200:
+                    ollama_data = response.json()
+                    # 转换为标准格式
+                    models = []
+                    for model in ollama_data.get("models", []):
+                        models.append({
+                            "id": model.get("name") or model.get("model"),
+                            "object": "model",
+                            "created": 0,
+                            "owned_by": "ollama"
+                        })
+                    return {"data": models}
+                else:
+                    raise CustomException(f"获取Ollama模型列表失败: HTTP {response.status_code}", code=status.HTTP_ERROR)
+        
+        except httpx.TimeoutException:
+            raise CustomException("连接Ollama超时，请检查Ollama服务是否运行", code=status.HTTP_ERROR)
+        except httpx.ConnectError:
+            raise CustomException("无法连接到Ollama服务，请检查Base URL或确保Ollama正在运行", code=status.HTTP_ERROR)
+        except Exception as e:
+            if isinstance(e, CustomException):
+                raise
+            raise CustomException(f"获取Ollama模型列表失败: {str(e)}", code=status.HTTP_ERROR)
+
+    @staticmethod
     async def fetch_provider_models(provider_type: str, config: ProviderConfig) -> dict:
         """获取提供商模型列表"""
         # 标准化provider_type：去除空格并转为小写
         provider_type = provider_type.strip().lower() if provider_type else ""
         
+        # Ollama使用原生API
+        if provider_type == "ollama":
+            return await ProviderConnectionTester.fetch_ollama_models(config)
+        
         # OpenAI兼容的提供商（使用OpenAI的方法获取模型列表）
         openai_compatible_providers = {
-            "openai", "qwen", "glm", "moonshot", "yi", "deepseek", "mistral", "ollama"
+            "openai", "qwen", "glm", "moonshot", "yi", "deepseek", "mistral"
         }
         
         if provider_type in openai_compatible_providers:
