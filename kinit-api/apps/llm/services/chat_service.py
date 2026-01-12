@@ -203,7 +203,7 @@ class ChatService:
             user_id=user_id,
             message=request.message,
             mode="chat",
-            model_provider=provider.type,
+            model_provider=provider_type,
             model_id=model_id,
             system_instruction=system_prompt
         )
@@ -215,7 +215,7 @@ class ChatService:
             from_source=conv.from_source,
             role="user",
             content=request.message,
-            model_provider=provider.type,
+            model_provider=provider_type,
             model_id=model_id
         )
         
@@ -224,7 +224,8 @@ class ChatService:
         conv_uuid = conv.uuid
         conv_from_source = conv.from_source
         
-        # 在 commit 之前获取 provider 的配置，避免事务关闭后访问
+        # 在 commit 之前获取 provider 的所有需要属性，避免事务关闭后访问
+        provider_type = provider_type
         provider_config_encrypted = provider.config_encrypted
         
         # === 5. RAG 检索（如果应用配置了知识库）===
@@ -311,7 +312,7 @@ class ChatService:
             from_source=conv_from_source,
             role="assistant",
             content="",  # 初始为空，流式填充
-            model_provider=provider.type,
+            model_provider=provider_type,
             model_id=model_id
         )
         
@@ -329,7 +330,7 @@ class ChatService:
         )
         
         # === 9. 调用 LLM ===
-        client = self._get_llm_client(provider.type, provider_config_encrypted, provider_config or {})
+        client = self._get_llm_client(provider_type, provider_config_encrypted, provider_config or {})
         accumulated_content = ""
         finish_reason = None
         prompt_tokens = 0
@@ -348,7 +349,7 @@ class ChatService:
                     # === 流式响应 ===
                     delta_content = ""
                     
-                    if provider.type == "openai":
+                    if provider_type == "openai":
                         choices = chunk.get("choices", [])
                         if choices:
                             delta = choices[0].get("delta", {})
@@ -362,7 +363,7 @@ class ChatService:
                                 completion_tokens = usage.get("completion_tokens", 0)
                                 total_tokens = usage.get("total_tokens", 0)
                     
-                    elif provider.type == "anthropic":
+                    elif provider_type == "anthropic":
                         if chunk.get("type") == "content_block_delta":
                             delta_content = chunk.get("delta", {}).get("text", "")
                         elif chunk.get("type") == "message_stop":
@@ -381,7 +382,7 @@ class ChatService:
                 
                 else:
                     # === 非流式响应 ===
-                    if provider.type == "openai":
+                    if provider_type == "openai":
                         choices = chunk.get("choices", [])
                         if choices:
                             accumulated_content = choices[0].get("message", {}).get("content", "")
@@ -392,7 +393,7 @@ class ChatService:
                                 completion_tokens = usage.get("completion_tokens", 0)
                                 total_tokens = usage.get("total_tokens", 0)
                     
-                    elif provider.type == "anthropic":
+                    elif provider_type == "anthropic":
                         content_blocks = chunk.get("content", [])
                         if content_blocks:
                             accumulated_content = "".join([
