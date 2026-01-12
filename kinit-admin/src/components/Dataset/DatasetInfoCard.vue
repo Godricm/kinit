@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElIcon, ElTag } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/format'
 import { INDEXING_TECHNIQUE_TEXT, INDEXING_TECHNIQUE_TAG_TYPE } from '@/utils/constants'

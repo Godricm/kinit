@@ -56,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElIcon, ElButton, ElDropdown, ElDropdownMenu, ElDropdownItem, ElTag } from 'element-plus'
 import { Document, MoreFilled, Edit, Delete, EditPen } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/format'
 import { formatRelativeTime } from '@/utils/time'

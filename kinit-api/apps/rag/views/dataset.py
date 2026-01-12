@@ -71,9 +71,12 @@ async def create_dataset(
     auth: Auth = Depends(AllUserAuth())
 ):
     """创建知识库"""
+    # 手动构造数据字典（因为 DatasetDal 没有重写 create_data）
+    obj_dict = data.model_dump()
+    obj_dict["created_by"] = auth.user.id
+    
     result = await crud.DatasetDal(auth.db).create_data(
-        data=data,
-        created_by=auth.user.id,
+        data=obj_dict,
         v_schema=schemas.DatasetOut
     )
     return SuccessResponse(result, msg="创建成功")
