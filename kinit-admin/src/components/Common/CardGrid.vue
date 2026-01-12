@@ -56,4 +56,3 @@ const gridClass = computed(() => {
   }
 }
 </style>
-

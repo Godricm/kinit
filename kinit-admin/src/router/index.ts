@@ -110,6 +110,71 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
       title: '404',
       noTagsView: true
     }
+  },
+  // LLM 应用相关路由
+  {
+    path: '/llm',
+    component: Layout,
+    name: 'LLM',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: 'apps',
+        name: 'LLMApps',
+        component: () => import('@/views/LLM/Apps/AppList.vue'),
+        meta: {
+          title: '我的应用',
+          noCache: true,
+          noTagsView: false
+        }
+      },
+      {
+        path: 'app/create',
+        name: 'AppCreate',
+        component: () => import('@/views/LLM/App/Detail.vue'),
+        meta: {
+          title: '新建应用',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      },
+      {
+        path: 'app/:id/edit',
+        name: 'AppEdit',
+        component: () => import('@/views/LLM/App/Detail.vue'),
+        meta: {
+          title: '编辑应用',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      },
+      {
+        path: 'apps/:appId/chat',
+        name: 'ChatApp',
+        component: () => import('@/views/LLM/Chat/ChatApp.vue'),
+        meta: {
+          title: '对话',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      },
+      {
+        path: 'apps/:appId/chat/:conversationId',
+        name: 'ChatConversation',
+        component: () => import('@/views/LLM/Chat/ChatApp.vue'),
+        meta: {
+          title: '对话',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      }
+    ]
   }
 ]
 

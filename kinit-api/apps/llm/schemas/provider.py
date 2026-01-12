@@ -44,7 +44,7 @@ class LLMProviderUpdate(BaseModel):
 
 class LLMProviderSimpleOut(LLMProviderBase):
     """提供商简单输出（不包含敏感信息）"""
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
     
     id: int
     is_valid: bool

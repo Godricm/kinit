@@ -64,13 +64,19 @@
         :dataset="dataset"
         @edit="handleEdit"
         @delete="handleDelete"
-        @viewDocuments="handleViewDocuments"
+        @view-documents="handleViewDocuments"
       />
     </div>
 
     <!-- 空状态 -->
     <EmptyState
-      v-if="!loading && datasetList.length === 0 && !searchKeyword && !filterIndexing && !filterPermission"
+      v-if="
+        !loading &&
+        datasetList.length === 0 &&
+        !searchKeyword &&
+        !filterIndexing &&
+        !filterPermission
+      "
       type="empty"
       title="暂无知识库"
       description="点击创建开始使用"
@@ -81,7 +87,11 @@
 
     <!-- 搜索结果为空 -->
     <EmptyState
-      v-if="!loading && datasetList.length === 0 && (searchKeyword || filterIndexing || filterPermission)"
+      v-if="
+        !loading &&
+        datasetList.length === 0 &&
+        (searchKeyword || filterIndexing || filterPermission)
+      "
       type="search"
       title="未找到匹配的知识库"
       description="请尝试调整搜索条件"
@@ -110,7 +120,16 @@
 
 <script setup lang="ts">
 import { ref, computed, unref, onMounted } from 'vue'
-import { ElButton, ElInput, ElSelect, ElOption, ElMessage, ElMessageBox, ElIcon, ElPagination } from 'element-plus'
+import {
+  ElButton,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElMessage,
+  ElMessageBox,
+  ElIcon,
+  ElPagination
+} from 'element-plus'
 import { Search, Plus } from '@element-plus/icons-vue'
 import { useDebounceFn } from '@vueuse/core'
 import { DatasetCard } from '@/components/Dataset'
@@ -232,13 +251,9 @@ const handleEdit = (dataset: Dataset) => {
 // 删除
 const handleDelete = async (dataset: Dataset) => {
   try {
-    await ElMessageBox.confirm(
-      '确定要删除此知识库吗？此操作将删除所有关联文档！',
-      '提示',
-      {
-        type: 'warning'
-      }
-    )
+    await ElMessageBox.confirm('确定要删除此知识库吗？此操作将删除所有关联文档！', '提示', {
+      type: 'warning'
+    })
     await delList([Number(dataset.id)])
   } catch (error) {
     // 用户取消删除

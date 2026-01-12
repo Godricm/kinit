@@ -54,7 +54,7 @@ class LLMAppUpdate(BaseModel):
 
 class LLMAppSimpleOut(LLMAppBase):
     """应用简单输出"""
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
     
     id: int
     status: str

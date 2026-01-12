@@ -18,9 +18,15 @@
           {{ appDetail?.is_public ? '公开' : '私有' }}
         </el-tag>
       </el-descriptions-item>
-      <el-descriptions-item label="创建者">{{ appDetail?.author_name || '-' }}</el-descriptions-item>
-      <el-descriptions-item label="创建时间">{{ formatTime(appDetail?.create_datetime) }}</el-descriptions-item>
-      <el-descriptions-item label="更新时间">{{ formatTime(appDetail?.update_datetime) }}</el-descriptions-item>
+      <el-descriptions-item label="创建者">{{
+        appDetail?.author_name || '-'
+      }}</el-descriptions-item>
+      <el-descriptions-item label="创建时间">{{
+        formatTime(appDetail?.create_datetime)
+      }}</el-descriptions-item>
+      <el-descriptions-item label="更新时间">{{
+        formatTime(appDetail?.update_datetime)
+      }}</el-descriptions-item>
       <el-descriptions-item label="应用描述" :span="2">
         {{ appDetail?.description || '暂无描述' }}
       </el-descriptions-item>
@@ -50,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElDescriptions, ElDescriptionsItem, ElTag } from 'element-plus'
 import { formatDateTime } from '@/utils/time'
 
 defineProps<{
@@ -121,5 +128,3 @@ const getStatusText = (status?: string): string => {
   }
 }
 </style>
-
-

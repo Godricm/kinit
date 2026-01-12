@@ -58,65 +58,65 @@
   --transition-time-02: 0.2s;
 
   /* ============ Design System Variables ============ */
-  
+
   /* 颜色系统 - 主色调 */
-  --color-primary: #409EFF;
-  --color-primary-light-3: #79BBFF;
-  --color-primary-light-5: #A0CFFF;
-  --color-primary-light-7: #C6E2FF;
-  --color-primary-light-8: #D9ECFF;
-  --color-primary-light-9: #ECF5FF;
-  --color-primary-dark-2: #337ECC;
+  --color-primary: #409eff;
+  --color-primary-light-3: #79bbff;
+  --color-primary-light-5: #a0cfff;
+  --color-primary-light-7: #c6e2ff;
+  --color-primary-light-8: #d9ecff;
+  --color-primary-light-9: #ecf5ff;
+  --color-primary-dark-2: #337ecc;
 
   /* 功能色 */
-  --color-success: #67C23A;
-  --color-warning: #E6A23C;
-  --color-danger: #F56C6C;
+  --color-success: #67c23a;
+  --color-warning: #e6a23c;
+  --color-danger: #f56c6c;
   --color-info: #909399;
 
   /* 文本颜色 */
   --text-primary: #303133;
   --text-regular: #606266;
   --text-secondary: #909399;
-  --text-placeholder: #C0C4CC;
+  --text-placeholder: #c0c4cc;
 
   /* 边框颜色 */
-  --border-base: #DCDFE6;
-  --border-light: #E4E7ED;
-  --border-lighter: #EBEEF5;
-  --border-extra-light: #F2F6FC;
+  --border-base: #dcdfe6;
+  --border-light: #e4e7ed;
+  --border-lighter: #ebeef5;
+  --border-extra-light: #f2f6fc;
 
   /* 背景颜色 */
-  --bg-primary: #FFFFFF;
-  --bg-secondary: #F5F7FA;
-  --bg-tertiary: #FAFAFA;
-  --bg-disabled: #F5F7FA;
-  --bg-body: #F5F7FA;
-  --bg-container: #FFFFFF;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f7fa;
+  --bg-tertiary: #fafafa;
+  --bg-disabled: #f5f7fa;
+  --bg-body: #f5f7fa;
+  --bg-container: #ffffff;
 
   /* 卡片和容器 */
-  --card-bg: #FFFFFF;
+  --card-bg: #ffffff;
   --card-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
   --card-hover-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.15);
-  --card-bg-hover: #F9FAFB;
-  
+  --card-bg-hover: #f9fafb;
+
   /* Dify 风格的特殊圆角 */
   --radius-10: 10px; /* 操作按钮圆角 */
-  
+
   /* 文本颜色扩展 */
-  --text-tertiary: #C0C4CC;
-  
+  --text-tertiary: #c0c4cc;
+
   /* 阴影系统扩展（基于 Dify） */
   --shadow-xs-dify: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-sm-dify: 0 2px 4px rgba(0, 0, 0, 0.08);
   --shadow-md-dify: 0 4px 8px rgba(0, 0, 0, 0.12);
   --shadow-lg-dify: 0 8px 16px rgba(0, 0, 0, 0.16);
-  
+
   /* 操作按钮背景（基于 Dify） */
   --actionbar-bg: rgba(255, 255, 255, 0.8);
   --actionbar-border: rgba(0, 0, 0, 0.08);
   --actionbar-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
-  
+
   /* 状态背景色 */
   --state-base-hover: rgba(0, 0, 0, 0.04);
   --state-accent-active: rgba(64, 158, 255, 0.1);
@@ -156,11 +156,10 @@
   --transition-ease-out: ease-out;
 
   /* 字体系统 */
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, 
-                 "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", 
-                 "Microsoft YaHei", sans-serif;
-  --font-family-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", 
-                      Consolas, "Courier New", monospace;
+  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-family-mono: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New',
+    monospace;
 
   --font-size-extra-large: 20px;
   --font-size-large: 18px;
@@ -190,7 +189,7 @@
 
 .dark {
   --app-content-bg-color: var(--el-bg-color);
-  
+
   /* 深色模式下的设计变量调整 */
   --bg-body: var(--el-bg-color-page);
   --bg-container: var(--el-bg-color);

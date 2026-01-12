@@ -47,4 +47,3 @@ export function formatPercent(value: number, total: number, decimals = 0): strin
   if (!total || total === 0) return '0%'
   return ((value / total) * 100).toFixed(decimals) + '%'
 }
-

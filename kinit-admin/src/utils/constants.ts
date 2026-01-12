@@ -104,4 +104,3 @@ export const PERMISSION_TAG_TYPE: Record<string, string> = {
   [PERMISSION.ALL_TEAM]: 'success',
   [PERMISSION.PARTIAL]: 'warning'
 }
-

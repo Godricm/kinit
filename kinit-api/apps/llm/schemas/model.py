@@ -36,7 +36,7 @@ class LLMModelUpdate(BaseModel):
 
 class LLMModelOut(LLMModelBase):
     """模型输出"""
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
     id: int
     provider_id: int

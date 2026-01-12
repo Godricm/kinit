@@ -131,4 +131,3 @@ const getIndexingText = (technique?: string): string => {
   }
 }
 </style>
-

@@ -469,27 +469,37 @@ getList()
     padding-top: 0;
 
     .el-card__body {
-      padding-top: 16px;
-      padding-bottom: 16px;
+      padding-top: 12px;
+      padding-bottom: 12px;
     }
   }
 
-  // 减少 PageHeader 的上下边距
+  // 减少 PageHeader 的上下边距和留白
   :deep(.page-header) {
-    margin-bottom: 12px;
-    padding: 0;
+    margin-bottom: 8px;
+    padding: 8px 0 0 0;
+
+    .page-title {
+      font-size: 18px;
+      margin: 0 0 4px 0 !important;
+    }
+
+    .page-description {
+      font-size: 13px;
+      margin: 0 !important;
+    }
   }
 
   .filter-section {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 8px;
+    margin-bottom: 12px;
     padding: 0;
 
     .category-tabs {
       :deep(.el-tabs__header) {
-        margin: 0;
+        margin: 0 0 4px 0;
       }
 
       :deep(.el-tabs__nav-wrap::after) {

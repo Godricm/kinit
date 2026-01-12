@@ -1,24 +1,38 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
-# @version        : 1.0
-# @Create Time    : 2025/01/08
+# @version        : 2.0
+# @Create Time    : 2026/01/11
 # @File           : chat_service.py
 # @IDE            : PyCharm
-# @desc           : 对话服务
+# @desc           : 对话服务（v2.0 重构版，参照 Dify 架构）
 
 import json
-from typing import AsyncIterator, List
+import uuid
+from typing import AsyncIterator, List, Optional, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
+from datetime import datetime
+
 from core.model_runtime import LLMClient, Message as LLMMessage, OpenAIClient, AnthropicClient
 from .. import crud, models
 from ..schemas import chat, conversation
 from ..utils.encryption import get_encrypter
+from ..utils.stream_event import StreamEvent, StreamEventGenerator, StreamEventType
 from core.exception import CustomException
 from utils import status
 
 
 class ChatService:
-    """对话服务"""
+    """
+    对话服务 v2.0
+    
+    主要改进：
+    1. 支持 UUID 标识符
+    2. 使用新的事件系统（StreamEvent）
+    3. 支持 Agent 思考链记录
+    4. 支持费用和性能追踪
+    5. 支持多模式（chat/agent/workflow/completion）
+    """
     
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -42,182 +56,427 @@ class ChatService:
         else:
             raise CustomException(f"不支持的提供商类型: {provider.type}", code=status.HTTP_ERROR)
     
+    async def _get_or_create_conversation(
+        self,
+        app_id: int,
+        conversation_id: Optional[int],
+        user_id: int,
+        message: str,
+        mode: str = "chat",
+        model_provider: Optional[str] = None,
+        model_id: Optional[str] = None,
+        system_instruction: Optional[str] = None
+    ) -> models.Conversation:
+        """获取或创建对话"""
+        if conversation_id:
+            # 查询现有对话
+            result = await self.db.execute(
+                select(models.Conversation).where(models.Conversation.id == conversation_id)
+            )
+            conv = result.scalar_one_or_none()
+            if not conv:
+                raise CustomException("对话不存在", code=status.HTTP_404)
+            return conv
+        else:
+            # 创建新对话
+            conv = models.Conversation(
+                uuid=str(uuid.uuid4()),
+                app_id=app_id,
+                user_id=user_id,
+                title=message[:50],  # 使用前50个字符作为标题
+                mode=mode,
+                from_source="api",
+                model_provider=model_provider,
+                model_id=model_id,
+                system_instruction=system_instruction,
+                status="normal",
+                dialogue_count=0
+            )
+            self.db.add(conv)
+            await self.db.flush()
+            await self.db.refresh(conv)
+            return conv
+    
+    async def _create_message(
+        self,
+        conversation: models.Conversation,
+        role: str,
+        content: str,
+        model_provider: Optional[str] = None,
+        model_id: Optional[str] = None,
+        **kwargs
+    ) -> models.Message:
+        """创建消息"""
+        msg = models.Message(
+            uuid=str(uuid.uuid4()),
+            conversation_id=conversation.id,
+            conversation_uuid=conversation.uuid,
+            role=role,
+            content=content,
+            from_source=conversation.from_source,
+            model_provider=model_provider,
+            model_id=model_id,
+            status="normal",
+            **kwargs
+        )
+        self.db.add(msg)
+        await self.db.flush()
+        await self.db.refresh(msg)
+        return msg
+    
+    async def _update_conversation_after_message(
+        self,
+        conversation: models.Conversation,
+        message: models.Message
+    ):
+        """消息后更新对话"""
+        await self.db.execute(
+            update(models.Conversation)
+            .where(models.Conversation.id == conversation.id)
+            .values(
+                last_message_id=message.id,
+                dialogue_count=models.Conversation.dialogue_count + 1
+            )
+        )
+        await self.db.commit()
+    
     async def chat(
         self,
         request: chat.ChatRequest,
         user_id: int,
         provider_config: dict = None
-    ) -> AsyncIterator[dict]:
+    ) -> AsyncIterator[str]:
         """
-        处理聊天请求
+        处理聊天请求（v2.0 升级版）
         
         :param request: 聊天请求
         :param user_id: 用户ID
         :param provider_config: 提供商配置（用于覆盖）
-        :return: 响应迭代器
+        :return: SSE 格式的事件流
         """
-        # 获取应用信息
+        start_time = datetime.now()
+        
+        # === 1. 获取应用信息 ===
         app = await crud.AppDal(self.db).get_data(request.app_id)
         if app.status != "published":
             raise CustomException("应用未发布，无法使用", code=status.HTTP_ERROR)
         
-        # 获取提供商信息
+        # === 2. 获取提供商信息 ===
         provider_id = app.config.get("provider_id")
         if not provider_id:
-            raise CustomException("应用未配置提供商", code=status.HTTP_ERROR)
+            # 没有配置提供商，返回默认回复
+            async for event in self._handle_no_provider_response(request, user_id):
+                yield event
+            return
         
         provider = await crud.ProviderDal(self.db).get_data(provider_id)
         if not provider.is_valid:
-            raise CustomException("提供商无效，请检查配置", code=status.HTTP_ERROR)
+            # 提供商无效，返回默认回复
+            async for event in self._handle_no_provider_response(request, user_id, reason="提供商无效，请检查配置"):
+                yield event
+            return
         
-        # 创建或获取对话
-        if request.conversation_id:
-            conv = await crud.ConversationDal(self.db).get_data(request.conversation_id)
-        else:
-            # 创建新对话
-            conv_data = conversation.ConversationIn(
+        # === 3. 创建或获取对话 ===
+        model_id = app.config.get("model_id", "gpt-3.5-turbo")
+        system_prompt = request.system_prompt or app.config.get("system_prompt")
+        
+        conv = await self._get_or_create_conversation(
                 app_id=request.app_id,
-                title=request.message[:50]  # 使用前50个字符作为标题
-            )
-            conv = await crud.ConversationDal(self.db).create_data(conv_data, user_id)
-            request.conversation_id = conv["id"]
-        
-        # 获取历史消息
-        history_messages = await crud.MessageDal(self.db).get_conversation_messages(
-            request.conversation_id
+            conversation_id=request.conversation_id,
+            user_id=user_id,
+            message=request.message,
+            mode="chat",
+            model_provider=provider.type,
+            model_id=model_id,
+            system_instruction=system_prompt
         )
         
-        # 构建消息列表
+        # === 4. 保存用户消息 ===
+        user_msg = await self._create_message(
+            conversation=conv,
+            role="user",
+            content=request.message,
+            model_provider=provider.type,
+            model_id=model_id
+        )
+        await self.db.commit()
+        
+        # === 5. 获取历史消息 ===
+        history_result = await self.db.execute(
+            select(models.Message)
+            .where(models.Message.conversation_id == conv.id)
+            .order_by(models.Message.create_datetime)
+            .limit(20)  # 保留最近20条消息
+        )
+        history_messages = history_result.scalars().all()
+        
+        # === 6. 构建消息列表 ===
         messages: List[LLMMessage] = []
         
         # 添加系统提示词
-        if request.system_prompt:
-            messages.append(LLMMessage(role="system", content=request.system_prompt))
+        if system_prompt:
+            messages.append(LLMMessage(role="system", content=system_prompt))
         
-        # 添加历史消息
-        for msg in history_messages[-10:]:  # 只保留最近10条消息
-            messages.append(LLMMessage(role=msg["role"], content=msg["content"]))
+        # 添加历史消息（排除刚保存的用户消息，因为会在下面添加）
+        for msg in history_messages[:-1]:
+            messages.append(LLMMessage(role=msg.role, content=msg.content))
         
         # 添加当前用户消息
         messages.append(LLMMessage(role="user", content=request.message))
         
-        # 保存用户消息
-        user_msg = await crud.MessageDal(self.db).create_data(
-            conversation.MessageIn(
-                conversation_id=request.conversation_id,
-                role="user",
-                content=request.message
-            )
+        # === 7. 创建助手消息（占位） ===
+        assistant_msg = await self._create_message(
+            conversation=conv,
+            role="assistant",
+            content="",  # 初始为空，流式填充
+            model_provider=provider.type,
+            model_id=model_id
+        )
+        await self.db.commit()
+        
+        # === 8. 初始化事件生成器 ===
+        event_generator = StreamEventGenerator(
+            conversation_id=conv.uuid,
+            message_id=assistant_msg.uuid
         )
         
-        # 获取 LLM 客户端
+        # === 9. 调用 LLM ===
         client = self._get_llm_client(provider, provider_config or {})
-        model = app.config.get("model_id", "gpt-3.5-turbo")
-        
-        # 调用 LLM
         accumulated_content = ""
         finish_reason = None
-        token_count = None
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
         
-        async for chunk in client.chat_completion(
-            messages=messages,
-            model=model,
-            temperature=request.temperature or app.config.get("temperature", 0.7),
-            max_tokens=request.max_tokens or app.config.get("max_tokens"),
-            stream=request.stream
-        ):
+        try:
+            async for chunk in client.chat_completion(
+                messages=messages,
+                model=model_id,
+                temperature=request.temperature or app.config.get("temperature", 0.7),
+                max_tokens=request.max_tokens or app.config.get("max_tokens"),
+                stream=request.stream
+            ):
+                if request.stream:
+                    # === 流式响应 ===
+                    delta_content = ""
+                    
+                    if provider.type == "openai":
+                        choices = chunk.get("choices", [])
+                        if choices:
+                            delta = choices[0].get("delta", {})
+                            delta_content = delta.get("content", "")
+                            finish_reason = choices[0].get("finish_reason")
+                            
+                            # 提取 token 使用量
+                            if "usage" in chunk:
+                                usage = chunk["usage"]
+                                prompt_tokens = usage.get("prompt_tokens", 0)
+                                completion_tokens = usage.get("completion_tokens", 0)
+                                total_tokens = usage.get("total_tokens", 0)
+                    
+                    elif provider.type == "anthropic":
+                        if chunk.get("type") == "content_block_delta":
+                            delta_content = chunk.get("delta", {}).get("text", "")
+                        elif chunk.get("type") == "message_stop":
+                            finish_reason = "stop"
+                        elif chunk.get("type") == "message_delta":
+                            if "usage" in chunk:
+                                completion_tokens = chunk["usage"].get("output_tokens", 0)
+                        elif chunk.get("type") == "message_start":
+                            if "message" in chunk and "usage" in chunk["message"]:
+                                prompt_tokens = chunk["message"]["usage"].get("input_tokens", 0)
+                    
+                        # 发送消息增量事件
+                    if delta_content:
+                        accumulated_content += delta_content
+                        yield await event_generator.yield_message(delta_content)
+                
+                else:
+                    # === 非流式响应 ===
+                    if provider.type == "openai":
+                        choices = chunk.get("choices", [])
+                        if choices:
+                            accumulated_content = choices[0].get("message", {}).get("content", "")
+                            finish_reason = choices[0].get("finish_reason")
+                            if "usage" in chunk:
+                                usage = chunk["usage"]
+                                prompt_tokens = usage.get("prompt_tokens", 0)
+                                completion_tokens = usage.get("completion_tokens", 0)
+                                total_tokens = usage.get("total_tokens", 0)
+                    
+                    elif provider.type == "anthropic":
+                        content_blocks = chunk.get("content", [])
+                        if content_blocks:
+                            accumulated_content = "".join([
+                                block.get("text", "") for block in content_blocks
+                                if block.get("type") == "text"
+                            ])
+                        finish_reason = chunk.get("stop_reason", "stop")
+                        if "usage" in chunk:
+                            usage = chunk["usage"]
+                            prompt_tokens = usage.get("input_tokens", 0)
+                            completion_tokens = usage.get("output_tokens", 0)
+                            total_tokens = prompt_tokens + completion_tokens
+                    
+                    break  # 非流式只返回一次
+        
+            # === 10. 计算性能指标 ===
+            end_time = datetime.now()
+            latency = (end_time - start_time).total_seconds() * 1000  # 转换为毫秒
+            
+            # === 11. 更新助手消息 ===
+            await self.db.execute(
+                update(models.Message)
+                .where(models.Message.id == assistant_msg.id)
+                .values(
+                    content=accumulated_content,
+                    message_tokens=prompt_tokens,
+                    answer_tokens=completion_tokens,
+                    provider_response_latency=latency,
+                    status="normal"
+                )
+            )
+            
+            # === 12. 更新对话 ===
+            await self._update_conversation_after_message(conv, assistant_msg)
+            
             if request.stream:
-                # SSE 流式响应
-                delta_content = ""
+                # === 发送 Token 使用统计 ===
+                yield await event_generator.yield_token_usage(
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens if total_tokens else prompt_tokens + completion_tokens
+                )
                 
-                if provider.type == "openai":
-                    choices = chunk.get("choices", [])
-                    if choices:
-                        delta = choices[0].get("delta", {})
-                        delta_content = delta.get("content", "")
-                        finish_reason = choices[0].get("finish_reason")
-                        
-                        # 提取 token 使用量
-                        if "usage" in chunk:
-                            token_count = chunk["usage"].get("total_tokens")
-                
-                elif provider.type == "anthropic":
-                    if chunk.get("type") == "content_block_delta":
-                        delta_content = chunk.get("delta", {}).get("text", "")
-                    elif chunk.get("type") == "message_stop":
-                        finish_reason = "stop"
-                    elif chunk.get("type") == "message":
-                        if "usage" in chunk:
-                            token_count = chunk["usage"].get("input_tokens", 0) + chunk["usage"].get("output_tokens", 0)
-                
-                if delta_content:
-                    accumulated_content += delta_content
-                    yield {
-                        "event": "message",
-                        "data": json.dumps({
-                            "content": delta_content,
-                            "conversation_id": request.conversation_id,
-                            "message_id": None  # 将在最后一条消息中返回
-                        }, ensure_ascii=False)
+                # === 发送消息结束事件 ===
+                yield await event_generator.yield_message_end(
+                    usage={
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
+                        "latency_ms": latency
                     }
+                )
+                
+                # === 发送完成事件 ===
+                yield await event_generator.yield_done()
+            
             else:
-                # 非流式响应
-                if provider.type == "openai":
-                    choices = chunk.get("choices", [])
-                    if choices:
-                        accumulated_content = choices[0].get("message", {}).get("content", "")
-                        finish_reason = choices[0].get("finish_reason")
-                        if "usage" in chunk:
-                            token_count = chunk["usage"].get("total_tokens")
-                
-                elif provider.type == "anthropic":
-                    content_blocks = chunk.get("content", [])
-                    if content_blocks:
-                        accumulated_content = "".join([
-                            block.get("text", "") for block in content_blocks
-                            if block.get("type") == "text"
-                        ])
-                    finish_reason = chunk.get("stop_reason", "stop")
-                    if "usage" in chunk:
-                        token_count = chunk["usage"].get("input_tokens", 0) + chunk["usage"].get("output_tokens", 0)
-                
-                break  # 非流式只返回一次
+                # === 非流式直接返回完整响应 ===
+                event = StreamEvent.create_message_event(
+                    content=accumulated_content,
+                    conversation_id=conv.uuid,
+                    message_id=assistant_msg.uuid,
+                    role="assistant"
+                )
+                event.data.update({
+                    "conversation_id_int": conv.id,  # 兼容旧版
+                    "message_id_int": assistant_msg.id,  # 兼容旧版
+                    "finish_reason": finish_reason,
+                    "usage": {
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
+                        "latency_ms": latency
+                    }
+                })
+                yield event.to_sse_format()
         
-        # 保存助手消息
-        assistant_msg = await crud.MessageDal(self.db).create_data(
-            conversation.MessageIn(
-                conversation_id=request.conversation_id,
-                role="assistant",
-                content=accumulated_content,
-                model=model,
-                token_count=token_count
+        except Exception as e:
+            # === 错误处理 ===
+            await self.db.execute(
+                update(models.Message)
+                .where(models.Message.id == assistant_msg.id)
+                .values(
+                    status="error",
+                    error=str(e)
+                )
+            )
+            await self.db.commit()
+            
+            # 发送错误事件
+            yield await event_generator.yield_error(
+                error_message=str(e),
+                error_code="LLM_ERROR"
+            )
+            raise
+    
+    async def add_feedback(
+        self,
+        message_id: int,
+        feedback_data: conversation.MessageFeedbackIn,
+        user_id: int
+    ) -> Dict:
+        """
+        添加消息反馈
+        
+        :param message_id: 消息 ID
+        :param feedback_data: 反馈数据
+        :param user_id: 用户 ID
+        :return: 更新结果
+        """
+        result = await self.db.execute(
+            update(models.Message)
+            .where(models.Message.id == message_id)
+            .values(
+                feedback_rating=feedback_data.rating,
+                feedback_content=feedback_data.content,
+                feedback_from_user_id=user_id,
+                feedback_at=datetime.now()
             )
         )
+        await self.db.commit()
         
-        # 更新对话的最后一条消息
-        await crud.ConversationDal(self.db).update_last_message(
-            request.conversation_id,
-            assistant_msg["id"]
+        return {
+            "message": "反馈已保存",
+            "rating": feedback_data.rating
+        }
+    
+    async def add_annotation(
+        self,
+        message_id: int,
+        annotation_data: conversation.MessageAnnotationIn,
+        user_id: int
+    ) -> models.MessageAnnotation:
+        """
+        添加消息注释
+        
+        :param message_id: 消息 ID（INT）
+        :param annotation_data: 注释数据
+        :param user_id: 用户 ID
+        :return: 注释对象
+        """
+        # 查询消息和对话
+        result = await self.db.execute(
+            select(models.Message, models.Conversation)
+            .join(models.Conversation, models.Message.conversation_id == models.Conversation.id)
+            .where(models.Message.id == message_id)
+        )
+        row = result.first()
+        if not row:
+            raise CustomException("消息不存在", code=status.HTTP_404)
+        message, conversation = row
+        
+        # 创建注释
+        annotation = models.MessageAnnotation(
+            app_id=conversation.app_id,
+            conversation_id=message.conversation_uuid,
+            message_id=message.uuid,
+            question=annotation_data.question,
+            content=annotation_data.content,
+            account_id=user_id,
+            hit_count=0
+        )
+        self.db.add(annotation)
+        
+        # 更新消息的 annotation_id
+        await self.db.execute(
+            update(models.Message)
+            .where(models.Message.id == message_id)
+            .values(annotation_id=annotation.id)
         )
         
-        if request.stream:
-            # 发送结束事件
-            yield {
-                "event": "done",
-                "data": json.dumps({
-                    "conversation_id": request.conversation_id,
-                    "message_id": assistant_msg["id"],
-                    "finish_reason": finish_reason,
-                    "token_count": token_count
-                }, ensure_ascii=False)
-            }
-        else:
-            # 非流式直接返回
-            yield {
-                "conversation_id": request.conversation_id,
-                "message_id": assistant_msg["id"],
-                "content": accumulated_content,
-                "finish_reason": finish_reason,
-                "token_count": token_count
-            }
-
+        await self.db.commit()
+        await self.db.refresh(annotation)
+        
+        return annotation

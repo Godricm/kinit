@@ -85,4 +85,3 @@ export function formatDate(date: Date | number | string): string {
 export function formatTime(date: Date | number | string): string {
   return formatDateTime(date, 'HH:mm:ss')
 }
-

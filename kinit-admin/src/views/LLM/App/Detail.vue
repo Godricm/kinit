@@ -1,101 +1,110 @@
 <template>
   <div class="app-detail-page">
-    <ContentWrap v-loading="loading">
-      <!-- 顶部栏 -->
-      <div class="detail-header">
-        <div class="header-left">
-          <div class="app-icon-wrapper">
-            <div class="app-icon" :style="getIconStyle()">
-              <img v-if="appDetail?.icon" :src="appDetail.icon" :alt="appDetail.name" />
-              <span v-else-if="appDetail?.icon_emoji" class="icon-emoji">{{ appDetail.icon_emoji }}</span>
-              <el-icon v-else :size="32"><Grid /></el-icon>
-            </div>
-          </div>
-          <div class="app-title-section">
-            <div class="app-name-row">
-              <h1 class="app-name" v-if="!isEditingName">{{ appDetail?.name || '加载中...' }}</h1>
-              <el-input
-                v-else
-                v-model="editingName"
-                ref="nameInputRef"
-                @blur="handleSaveName"
-                @keyup.enter="handleSaveName"
-                @keyup.esc="cancelEditName"
-                class="name-input"
-                size="large"
-              />
-              <el-button
-                v-if="!isEditingName"
-                link
-                type="primary"
-                @click="startEditName"
-                class="edit-name-btn"
-              >
-                <el-icon><Edit /></el-icon>
-              </el-button>
-            </div>
-            <div class="app-meta">
-              <el-tag :type="getModeTagType(appDetail?.mode)" size="small" class="meta-tag">
-                {{ getModeText(appDetail?.mode) }}
-              </el-tag>
-              <el-tag :type="getStatusTagType(appDetail?.status)" size="small" class="meta-tag">
-                {{ getStatusText(appDetail?.status) }}
-              </el-tag>
-              <span class="meta-text" v-if="appDetail?.author_name">
-                创建者：{{ appDetail.author_name }}
-              </span>
-            </div>
-          </div>
+    <ContentWrap v-loading="loading && !isCreateMode">
+      <!-- 创建模式 -->
+      <template v-if="isCreateMode">
+        <div class="detail-header">
+          <h1 class="app-name">新建应用</h1>
         </div>
-        <div class="header-right">
-          <el-button
-            v-if="appDetail?.status === 'draft'"
-            type="primary"
-            @click="handlePublish"
-            :loading="publishLoading"
-          >
-            发布
-          </el-button>
-          <el-button
-            v-if="appDetail?.status === 'published'"
-            @click="handleArchive"
-            :loading="archiveLoading"
-          >
-            归档
-          </el-button>
-          <el-dropdown trigger="click" @command="handleCommand">
-            <el-button>
-              <el-icon><MoreFilled /></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="delete" divided>
-                  <el-icon><Delete /></el-icon>
-                  <span>删除</span>
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-      </div>
+        <el-tabs v-model="activeTab" class="detail-tabs">
+          <el-tab-pane label="配置" name="configuration">
+            <Configuration :app-detail="null" :app-id="''" @refresh="handleCreateSuccess" />
+          </el-tab-pane>
+        </el-tabs>
+      </template>
 
-      <!-- 标签页导航 -->
-      <el-tabs v-model="activeTab" class="detail-tabs">
-        <el-tab-pane label="概览" name="overview">
-          <Overview :app-detail="appDetail" />
-        </el-tab-pane>
-        <el-tab-pane label="配置" name="configuration">
-          <Configuration
-            :app-detail="appDetail"
-            :app-id="appId"
-            @refresh="fetchAppDetail"
-          />
-        </el-tab-pane>
-        <!-- 未来扩展 -->
-        <!-- <el-tab-pane label="对话" name="chat" :disabled="appDetail?.status !== 'published'">
-          <ChatTest :app-id="appId" />
-        </el-tab-pane> -->
-      </el-tabs>
+      <!-- 编辑模式 -->
+      <template v-else>
+        <!-- 顶部栏 -->
+        <div class="detail-header">
+          <div class="header-left">
+            <div class="app-icon-wrapper">
+              <div class="app-icon" :style="getIconStyle()">
+                <img v-if="appDetail?.icon" :src="appDetail.icon" :alt="appDetail.name" />
+                <span v-else-if="appDetail?.icon_emoji" class="icon-emoji">{{
+                  appDetail.icon_emoji
+                }}</span>
+                <el-icon v-else :size="32"><Grid /></el-icon>
+              </div>
+            </div>
+            <div class="app-title-section">
+              <div class="app-name-row">
+                <h1 class="app-name" v-if="!isEditingName">{{ appDetail?.name || '加载中...' }}</h1>
+                <el-input
+                  v-else
+                  v-model="editingName"
+                  ref="nameInputRef"
+                  @blur="handleSaveName"
+                  @keyup.enter="handleSaveName"
+                  @keyup.esc="cancelEditName"
+                  class="name-input"
+                  size="large"
+                />
+                <el-button
+                  v-if="!isEditingName"
+                  link
+                  type="primary"
+                  @click="startEditName"
+                  class="edit-name-btn"
+                >
+                  <el-icon><Edit /></el-icon>
+                </el-button>
+              </div>
+              <div class="app-meta">
+                <el-tag :type="getModeTagType(appDetail?.mode)" size="small" class="meta-tag">
+                  {{ getModeText(appDetail?.mode) }}
+                </el-tag>
+                <el-tag :type="getStatusTagType(appDetail?.status)" size="small" class="meta-tag">
+                  {{ getStatusText(appDetail?.status) }}
+                </el-tag>
+                <span class="meta-text" v-if="appDetail?.author_name">
+                  创建者：{{ appDetail.author_name }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="header-right">
+            <el-button
+              v-if="appDetail?.status === 'draft'"
+              type="success"
+              @click="handlePublish"
+              :loading="publishLoading"
+              class="action-btn"
+            >
+              <el-icon><Upload /></el-icon>
+              <span>发布</span>
+            </el-button>
+            <el-button
+              v-if="appDetail?.status === 'published'"
+              type="warning"
+              @click="handleArchive"
+              :loading="archiveLoading"
+              class="action-btn"
+            >
+              <el-icon><Box /></el-icon>
+              <span>归档</span>
+            </el-button>
+            <el-button type="danger" @click="handleDelete" class="action-btn">
+              <el-icon><Delete /></el-icon>
+              <span>删除</span>
+            </el-button>
+          </div>
+        </div>
+
+        <!-- 标签页导航 -->
+        <el-tabs v-model="activeTab" class="detail-tabs">
+          <el-tab-pane label="概览" name="overview">
+            <Overview :app-detail="appDetail" />
+          </el-tab-pane>
+          <el-tab-pane label="配置" name="configuration">
+            <Configuration :app-detail="appDetail" :app-id="appId!" @refresh="fetchAppDetail" />
+          </el-tab-pane>
+          <!-- 未来扩展 -->
+          <!-- <el-tab-pane label="对话" name="chat" :disabled="appDetail?.status !== 'published'">
+            <ChatTest :app-id="appId" />
+          </el-tab-pane> -->
+        </el-tabs>
+      </template>
     </ContentWrap>
   </div>
 </template>
@@ -103,8 +112,17 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Grid, Edit, MoreFilled, Delete } from '@element-plus/icons-vue'
+import {
+  ElMessage,
+  ElMessageBox,
+  ElIcon,
+  ElButton,
+  ElTag,
+  ElTabs,
+  ElTabPane,
+  ElInput
+} from 'element-plus'
+import { Grid, Edit, MoreFilled, Delete, Upload, Box } from '@element-plus/icons-vue'
 import { ContentWrap } from '@/components/ContentWrap'
 import { getAppApi, putAppApi, publishAppApi, archiveAppApi, delAppApi } from '@/api/llm/app'
 import Overview from './components/Overview.vue'
@@ -117,12 +135,13 @@ defineOptions({
 const route = useRoute()
 const router = useRouter()
 
-const appId = computed(() => route.params.id as string)
+const appId = computed(() => route.params.id as string | undefined)
+const isCreateMode = computed(() => route.path === '/llm/app/create' || !appId.value)
 const loading = ref(false)
 const publishLoading = ref(false)
 const archiveLoading = ref(false)
 const appDetail = ref<any>(null)
-const activeTab = ref('overview')
+const activeTab = ref('configuration')
 
 // 编辑名称相关
 const isEditingName = ref(false)
@@ -146,7 +165,7 @@ const handleSaveName = async () => {
     isEditingName.value = false
     return
   }
-  
+
   try {
     const res = await putAppApi({
       id: appDetail.value.id,
@@ -171,19 +190,20 @@ const cancelEditName = () => {
 
 // 获取应用详情
 const fetchAppDetail = async () => {
-  if (!appId.value) return
+  // 创建模式下不需要获取详情
+  if (isCreateMode.value || !appId.value) return
   loading.value = true
   try {
-    const res = await getAppApi(appId.value)
+    const res = await getAppApi(parseInt(appId.value))
     if (res.code === 200) {
       appDetail.value = res.data
     } else {
       ElMessage.error(res.msg || '获取应用详情失败')
-      router.push('/llm/app')
+      router.push('/llm/apps')
     }
   } catch (error: any) {
     ElMessage.error(error.message || '获取应用详情失败')
-    router.push('/llm/app')
+    router.push('/llm/apps')
   } finally {
     loading.value = false
   }
@@ -239,30 +259,28 @@ const handleArchive = async () => {
   }
 }
 
-// 操作菜单
-const handleCommand = async (command: string) => {
-  if (command === 'delete') {
-    try {
-      await ElMessageBox.confirm(
-        `确定要删除应用"${appDetail.value?.name}"吗？删除后无法恢复。`,
-        '确认删除',
-        {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        }
-      )
-      const res = await delAppApi({ ids: [appId.value] })
-      if (res.code === 200) {
-        ElMessage.success('删除成功')
-        router.push('/llm/app')
-      } else {
-        ElMessage.error(res.msg || '删除失败')
+// 删除应用
+const handleDelete = async () => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除应用"${appDetail.value?.name}"吗？删除后无法恢复。`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
       }
-    } catch (error: any) {
-      if (error !== 'cancel') {
-        ElMessage.error(error.message || '删除失败')
-      }
+    )
+    const res = await delAppApi({ ids: [appId.value] })
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      router.push('/llm/app')
+    } else {
+      ElMessage.error(res.msg || '删除失败')
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      ElMessage.error(error.message || '删除失败')
     }
   }
 }
@@ -313,8 +331,19 @@ const getStatusText = (status?: string): string => {
   return textMap[status || ''] || status || ''
 }
 
+// 创建成功后的处理
+const handleCreateSuccess = () => {
+  ElMessage.success('应用创建成功')
+  router.push('/llm/apps')
+}
+
 onMounted(() => {
-  fetchAppDetail()
+  if (!isCreateMode.value) {
+    activeTab.value = 'overview' // 编辑模式默认显示概览
+    fetchAppDetail()
+  } else {
+    activeTab.value = 'configuration' // 创建模式默认显示配置
+  }
 })
 </script>
 
@@ -407,8 +436,33 @@ onMounted(() => {
     .header-right {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-shrink: 0;
+
+      .action-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 500;
+        padding: 10px 20px;
+        border-radius: 8px;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+
+        &:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+        }
+
+        &:active {
+          transform: translateY(0);
+          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        .el-icon {
+          font-size: 16px;
+        }
+      }
     }
   }
 
@@ -419,5 +473,3 @@ onMounted(() => {
   }
 }
 </style>
-
-

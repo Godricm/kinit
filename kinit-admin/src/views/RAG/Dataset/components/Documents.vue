@@ -17,11 +17,7 @@
           <el-icon><Upload /></el-icon>
           上传文档
         </el-button>
-        <el-button
-          type="danger"
-          :disabled="!selections.length"
-          @click="handleBatchDelete"
-        >
+        <el-button type="danger" :disabled="!selections.length" @click="handleBatchDelete">
           <el-icon><Delete /></el-icon>
           批量删除
         </el-button>
@@ -137,14 +133,7 @@
           >
             重试
           </el-button>
-          <el-button
-            type="danger"
-            link
-            size="small"
-            @click="handleDelete(row)"
-          >
-            删除
-          </el-button>
+          <el-button type="danger" link size="small" @click="handleDelete(row)"> 删除 </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -165,7 +154,9 @@
     <!-- 空状态 -->
     <el-empty
       v-if="!loading && filteredDocumentList.length === 0"
-      :description="searchKeyword || statusFilter ? '未找到匹配的文档' : '暂无文档，点击上传开始使用'"
+      :description="
+        searchKeyword || statusFilter ? '未找到匹配的文档' : '暂无文档，点击上传开始使用'
+      "
       style="padding: 48px 0"
     />
 
@@ -276,8 +267,7 @@ const filteredDocumentList = computed(() => {
     const keyword = searchKeyword.value.toLowerCase()
     list = list.filter(
       (doc) =>
-        doc.name?.toLowerCase().includes(keyword) ||
-        doc.file_name?.toLowerCase().includes(keyword)
+        doc.name?.toLowerCase().includes(keyword) || doc.file_name?.toLowerCase().includes(keyword)
     )
   }
 
@@ -286,21 +276,21 @@ const filteredDocumentList = computed(() => {
 
 // 删除文档
 const delList = async (ids: number[]) => {
-    try {
-      const res = await delDocumentApi(ids)
-      if (res?.code === 200) {
-        ElMessage.success(res?.message || '删除成功')
+  try {
+    const res = await delDocumentApi(ids)
+    if (res?.code === 200) {
+      ElMessage.success(res?.message || '删除成功')
       getList()
-        return true
-      } else {
-        ElMessage.error(res?.message || '删除失败')
-        return false
-      }
-    } catch (error) {
-      ElMessage.error('删除失败')
+      return true
+    } else {
+      ElMessage.error(res?.message || '删除失败')
       return false
     }
+  } catch (error) {
+    ElMessage.error('删除失败')
+    return false
   }
+}
 
 // 搜索防抖
 const handleSearchInput = useDebounceFn(() => {
@@ -406,8 +396,8 @@ const handleFileChange = async (event: Event) => {
     // 逐个上传文件
     for (const file of validFiles) {
       try {
-    const res = await uploadDocumentApi(currentDataset.value.id, file)
-    if (res?.code === 200) {
+        const res = await uploadDocumentApi(currentDataset.value.id, file)
+        if (res?.code === 200) {
           successCount++
         } else {
           failCount++
@@ -440,7 +430,7 @@ const handleStartIndexing = async (row: DatasetDocument) => {
       ElMessage.success('索引任务已启动')
       // 延迟刷新，让后端有时间更新状态
       setTimeout(() => {
-      getList()
+        getList()
       }, 1000)
     } else {
       ElMessage.error(res?.message || '启动索引失败')
@@ -474,13 +464,9 @@ const handleBatchDelete = async () => {
     return
   }
   try {
-    await ElMessageBox.confirm(
-      `确定要删除选中的 ${selections.value.length} 个文档吗？`,
-      '提示',
-      {
+    await ElMessageBox.confirm(`确定要删除选中的 ${selections.value.length} 个文档吗？`, '提示', {
       type: 'warning'
-      }
-    )
+    })
     const ids = selections.value.map((item) => Number(item.id))
     await delList(ids)
     selections.value = []
