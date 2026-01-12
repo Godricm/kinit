@@ -429,6 +429,9 @@ class ChatService:
             # === 12. 更新对话 ===
             await self._update_conversation_after_message(conv_id, assistant_msg_id)
             
+            # 提交消息更新
+            await self.db.commit()
+            
             if request.stream:
                 # === 发送 Token 使用统计 ===
                 yield await event_generator.yield_token_usage(
@@ -473,15 +476,20 @@ class ChatService:
         
         except Exception as e:
             # === 错误处理 ===
-            await self.db.execute(
-                update(models.Message)
-                .where(models.Message.id == assistant_msg_id)
-                .values(
-                    status="error",
-                    error=str(e)
+            # 使用新的事务更新消息状态
+            try:
+                await self.db.execute(
+                    update(models.Message)
+                    .where(models.Message.id == assistant_msg_id)
+                    .values(
+                        status="error",
+                        error=str(e)
+                    )
                 )
-            )
-            await self.db.commit()
+                await self.db.commit()
+            except Exception as db_error:
+                logger.error(f"更新消息错误状态失败: {db_error}")
+                await self.db.rollback()
             
             # 发送错误事件
             yield await event_generator.yield_error(
