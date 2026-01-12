@@ -15,6 +15,7 @@ from apps.vadmin.auth.utils.validation.auth import Auth
 from .. import schemas, crud, params
 from utils.file.minio_storage import MinIOStorage, MinIOConf
 from application import settings
+from loguru import logger
 
 app = APIRouter()
 
@@ -191,24 +192,52 @@ async def upload_document(
         file_content = await file.read()
         file_size = len(file_content)
         
-        # 上传到 MinIO（直接使用文件内容）
-        minio_config = MinIOConf(**settings.MINIO_CONFIG)
-        minio_storage = MinIOStorage(minio_config)
+        # 根据配置选择存储方式
+        storage_type = settings.STORAGE_TYPE
+        file_url = None
         
-        # 创建临时 UploadFile 对象用于上传
-        from io import BytesIO
-        from fastapi import UploadFile as FastAPIUploadFile
-        temp_file = FastAPIUploadFile(
-            filename=file.filename,
-            file=BytesIO(file_content),
-            size=file_size,
-            headers=file.headers
-        )
+        if storage_type == "minio":
+            try:
+                # 上传到 MinIO
+                minio_config = MinIOConf(**settings.MINIO_CONFIG)
+                minio_storage = MinIOStorage(minio_config)
+                
+                # 创建临时 UploadFile 对象用于上传
+                from io import BytesIO
+                from fastapi import UploadFile as FastAPIUploadFile
+                temp_file = FastAPIUploadFile(
+                    filename=file.filename,
+                    file=BytesIO(file_content),
+                    size=file_size,
+                    headers=file.headers
+                )
+                
+                file_url = await minio_storage.upload_file(
+                    path=f"datasets/{dataset_id}",
+                    file=temp_file
+                )
+            except Exception as minio_error:
+                logger.warning(f"MinIO上传失败，降级到本地存储: {minio_error}")
+                storage_type = "local"
         
-        file_url = await minio_storage.upload_file(
-            path=f"datasets/{dataset_id}",
-            file=temp_file
-        )
+        if storage_type == "local" or file_url is None:
+            # 使用本地存储
+            from utils.file.file_manage import FileManage
+            from io import BytesIO
+            from fastapi import UploadFile as FastAPIUploadFile
+            
+            # 重新创建 UploadFile 对象（file.read() 后需要重置）
+            temp_file = FastAPIUploadFile(
+                filename=file.filename,
+                file=BytesIO(file_content),
+                size=file_size,
+                headers=file.headers
+            )
+            
+            file_manager = FileManage(temp_file, f"datasets/{dataset_id}")
+            result = await file_manager.async_save_local()
+            file_url = result['remote_path']
+            storage_type = "local"
 
         # 创建文档记录
         doc_data = {
@@ -218,7 +247,7 @@ async def upload_document(
             "file_type": file_ext.replace('.', ''),
             "file_size": file_size,
             "file_url": file_url,
-            "storage_type": settings.STORAGE_TYPE,
+            "storage_type": storage_type,
             "indexing_status": "waiting",
             "created_by": auth.user.id
         }
@@ -235,6 +264,7 @@ async def upload_document(
         return SuccessResponse(doc_obj, msg="文件上传成功")
 
     except Exception as e:
+        logger.error(f"文件上传失败: {e}")
         return ErrorResponse(f"文件上传失败: {str(e)}")
 
 
