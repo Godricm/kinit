@@ -157,6 +157,98 @@ class ChatService:
         )
         await self.db.commit()
     
+    async def _handle_no_provider_response(
+        self,
+        request: chat.ChatRequest,
+        user_id: int,
+        reason: str = "应用未配置模型提供商"
+    ) -> AsyncIterator[str]:
+        """
+        处理没有提供商时的响应
+        
+        :param request: 聊天请求
+        :param user_id: 用户ID
+        :param reason: 未配置的原因
+        :return: SSE 格式的事件流
+        """
+        # 创建或获取对话
+        conv = await self._get_or_create_conversation(
+            app_id=request.app_id,
+            conversation_id=request.conversation_id,
+            user_id=user_id,
+            message=request.message,
+            mode="chat",
+            model_provider="none",
+            model_id="none",
+            system_instruction=None
+        )
+        
+        # 保存用户消息
+        user_msg = await self._create_message(
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
+            role="user",
+            content=request.message,
+            model_provider="none",
+            model_id="none"
+        )
+        
+        # 创建助手消息（默认回复）
+        default_reply = f"抱歉，{reason}。请先在应用配置中选择模型提供商和模型。"
+        assistant_msg = await self._create_message(
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
+            role="assistant",
+            content=default_reply,
+            model_provider="none",
+            model_id="none"
+        )
+        
+        # 更新对话
+        await self._update_conversation_after_message(conv.id, assistant_msg.id)
+        
+        # 提交所有更改
+        await self.db.commit()
+        
+        # 返回 SSE 格式响应
+        event_generator = StreamEventGenerator(
+            conversation_id=conv.uuid,
+            message_id=assistant_msg.uuid
+        )
+        
+        if request.stream:
+            # 流式返回
+            yield await event_generator.yield_message(default_reply)
+            yield await event_generator.yield_message_end(usage={
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "latency_ms": 0
+            })
+            yield await event_generator.yield_done()
+        else:
+            # 非流式返回
+            event = StreamEvent.create_message_event(
+                content=default_reply,
+                conversation_id=conv.uuid,
+                message_id=assistant_msg.uuid,
+                role="assistant"
+            )
+            event.data.update({
+                "conversation_id_int": conv.id,
+                "message_id_int": assistant_msg.id,
+                "finish_reason": "stop",
+                "usage": {
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "latency_ms": 0
+                }
+            })
+            yield event.to_sse_format()
+    
     async def chat(
         self,
         request: chat.ChatRequest,
