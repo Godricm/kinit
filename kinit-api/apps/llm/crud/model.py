@@ -77,8 +77,8 @@ class ModelDal(DalBase):
 
         # 解析模型数据（根据不同的提供商类型）
         parsed_models = []
-        if provider_type == "openai":
-            # OpenAI API 返回格式: {"data": [{"id": "gpt-4", "object": "model", ...}]}
+        if provider_type == "openai" or provider_type in ["qwen", "glm", "moonshot", "yi", "deepseek", "mistral"]:
+            # OpenAI兼容API 返回格式: {"data": [{"id": "gpt-4", "object": "model", ...}]}
             api_models = models_data.get("data", []) if isinstance(models_data, dict) else models_data
             for model_data in api_models:
                 model_id = model_data.get("id", "") if isinstance(model_data, dict) else str(model_data)
@@ -105,6 +105,30 @@ class ModelDal(DalBase):
                     "capabilities": {
                         "context_length": model_data.get("context_length") if isinstance(model_data, dict) else None,
                         "created": model_data.get("created") if isinstance(model_data, dict) else None,
+                    } if isinstance(model_data, dict) else {},
+                    "config": {}
+                })
+        elif provider_type == "ollama":
+            # Ollama API 返回格式: {"data": [{"id": "deepseek-r1:7b", "object": "model", ...}]}
+            api_models = models_data.get("data", []) if isinstance(models_data, dict) else models_data
+            for model_data in api_models:
+                model_id = model_data.get("id", "") if isinstance(model_data, dict) else str(model_data)
+                if not model_id:
+                    continue
+
+                # Ollama模型默认都是文本模型
+                model_type = "text"
+                
+                # 提取模型名称（使用model_id作为名称）
+                model_name = model_id
+
+                parsed_models.append({
+                    "model_id": model_id,
+                    "model_name": model_name,
+                    "model_type": model_type,
+                    "capabilities": {
+                        "created": model_data.get("created") if isinstance(model_data, dict) else 0,
+                        "owned_by": model_data.get("owned_by") if isinstance(model_data, dict) else "ollama",
                     } if isinstance(model_data, dict) else {},
                     "config": {}
                 })
