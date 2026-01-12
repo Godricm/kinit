@@ -329,3 +329,56 @@ async def delete_conversations(
     
     await crud.ConversationDal(auth.db).delete_datas(ids=ids.ids, v_soft=True)
     return SuccessResponse("删除成功")
+
+
+# ==================== 消息操作 API ====================
+
+@app.put("/messages/{message_id}", summary="更新消息内容")
+async def update_message(
+        message_id: int,
+        content: str = Body(..., embed=True),
+        auth: Auth = Depends(AllUserAuth())
+):
+    """更新消息内容（仅支持用户消息）"""
+    # 获取消息
+    msg_obj = await crud.MessageDal(auth.db).get_data(message_id, v_schema=None, v_return_none=True)
+    if not msg_obj:
+        raise CustomException("消息不存在", code=status.HTTP_404)
+    
+    # 验证权限（通过对话验证）
+    conv_obj = await crud.ConversationDal(auth.db).get_data(msg_obj.conversation_id, v_schema=None, v_return_none=True)
+    if not conv_obj or conv_obj.user_id != auth.user.id:
+        raise CustomException("无权操作该消息", code=status.HTTP_403)
+    
+    # 只允许编辑用户消息
+    if msg_obj.role != 'user':
+        raise CustomException("仅支持编辑用户消息", code=status.HTTP_400)
+    
+    # 更新内容
+    msg_obj.content = content
+    await crud.MessageDal(auth.db).flush(msg_obj)
+    
+    return SuccessResponse(msg="消息已更新")
+
+
+@app.delete("/messages/{message_id}", summary="删除消息")
+async def delete_message(
+        message_id: int,
+        auth: Auth = Depends(AllUserAuth())
+):
+    """删除消息（软删除）"""
+    # 获取消息
+    msg_obj = await crud.MessageDal(auth.db).get_data(message_id, v_schema=None, v_return_none=True)
+    if not msg_obj:
+        raise CustomException("消息不存在", code=status.HTTP_404)
+    
+    # 验证权限（通过对话验证）
+    conv_obj = await crud.ConversationDal(auth.db).get_data(msg_obj.conversation_id, v_schema=None, v_return_none=True)
+    if not conv_obj or conv_obj.user_id != auth.user.id:
+        raise CustomException("无权操作该消息", code=status.HTTP_403)
+    
+    # 软删除
+    await crud.MessageDal(auth.db).delete_datas(ids=[message_id], v_soft=True)
+    
+    return SuccessResponse(msg="消息已删除")
+

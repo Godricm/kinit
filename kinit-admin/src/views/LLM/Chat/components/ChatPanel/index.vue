@@ -51,8 +51,52 @@
               <Icon icon="mdi:account-circle" :size="32" />
             </div>
             <div class="message-content-wrapper">
-              <div class="message-content user-content">
+              <!-- 编辑模式 -->
+              <div v-if="editingMessageId === msg.id" class="message-edit-mode">
+                <ElInput
+                  v-model="editingContent"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 10 }"
+                  placeholder="编辑消息..."
+                  class="edit-textarea"
+                />
+                <div class="edit-actions">
+                  <ElButton size="small" @click="cancelEdit">取消</ElButton>
+                  <ElButton size="small" type="primary" @click="saveEdit(msg)">保存</ElButton>
+                </div>
+              </div>
+              <!-- 正常显示模式 -->
+              <div v-else class="message-content user-content">
                 <div class="message-text">{{ msg.content }}</div>
+                <div class="message-actions">
+                  <ElButton
+                    text
+                    size="small"
+                    class="action-btn"
+                    @click="handleCopy(msg.content)"
+                    title="复制"
+                  >
+                    <Icon icon="mdi:content-copy" :size="16" />
+                  </ElButton>
+                  <ElButton
+                    text
+                    size="small"
+                    class="action-btn"
+                    @click="handleEdit(msg)"
+                    title="编辑"
+                  >
+                    <Icon icon="mdi:pencil" :size="16" />
+                  </ElButton>
+                  <ElButton
+                    text
+                    size="small"
+                    class="action-btn delete-btn"
+                    @click="handleDelete(msg)"
+                    title="删除"
+                  >
+                    <Icon icon="mdi:delete" :size="16" />
+                  </ElButton>
+                </div>
               </div>
               <div class="message-time" v-if="msg.create_datetime">
                 {{ formatTime(msg.create_datetime) }}
@@ -72,6 +116,26 @@
                   <span></span>
                   <span></span>
                   <span></span>
+                </div>
+                <div class="message-actions">
+                  <ElButton
+                    text
+                    size="small"
+                    class="action-btn"
+                    @click="handleCopy(msg.content)"
+                    title="复制"
+                  >
+                    <Icon icon="mdi:content-copy" :size="16" />
+                  </ElButton>
+                  <ElButton
+                    text
+                    size="small"
+                    class="action-btn delete-btn"
+                    @click="handleDelete(msg)"
+                    title="删除"
+                  >
+                    <Icon icon="mdi:delete" :size="16" />
+                  </ElButton>
                 </div>
               </div>
               <div class="message-time" v-if="msg.create_datetime">
@@ -156,11 +220,20 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage, ElScrollbar, ElInput, ElButton } from 'element-plus'
+import { ElMessage, ElMessageBox, ElScrollbar, ElInput, ElButton } from 'element-plus'
 import { Icon } from '@/components/Icon'
 import { useTagsViewStoreWithOut } from '@/store/modules/tagsView'
-import { chatApi, getConversationApi, type ChatMessage as ApiChatMessage } from '@/api/llm/chat'
+import {
+  chatApi,
+  getConversationApi,
+  updateMessageApi,
+  deleteMessageApi,
+  type ChatMessage as ApiChatMessage
+} from '@/api/llm/chat'
 import type { AppForm } from '@/api/llm/app'
+import { useClipboard } from '@vueuse/core'
+import hljs from 'highlight.js'
+import 'highlight.js/styles/github-dark.css'
 
 interface Props {
   appId: number
@@ -196,6 +269,13 @@ const isLoadingMessages = ref(false)
 const scrollContainer = ref<any>(null)
 const inputRef = ref<any>(null)
 
+// 编辑功能相关
+const editingMessageId = ref<string | number | null>(null)
+const editingContent = ref('')
+
+// 剪贴板功能
+const { copy: copyToClipboard } = useClipboard()
+
 // 检查是否已配置模型
 const hasConfiguredModel = computed(() => {
   if (!props.app?.config) return false
@@ -224,16 +304,45 @@ const formatTime = (dateString?: string) => {
   })
 }
 
-// 简单的 Markdown 格式化（基础版）
+// 简单的 Markdown 格式化（使用 highlight.js）
 const formatMarkdown = (text: string) => {
   if (!text) return ''
   // 转义 HTML
   let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-  // 代码块
-  html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+  // 代码块（带语言标识）
+  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, language, code) => {
+    const lang = language || 'plaintext'
+    let highlightedCode = code
+    try {
+      if (hljs.getLanguage(lang)) {
+        highlightedCode = hljs.highlight(code, { language: lang }).value
+      } else {
+        highlightedCode = hljs.highlightAuto(code).value
+      }
+    } catch (e) {
+      console.error('代码高亮失败:', e)
+      highlightedCode = code.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    }
+    return `<div class="code-block-wrapper">
+      <div class="code-block-header">
+        <span class="code-language">${lang}</span>
+        <button class="copy-code-btn" onclick="copyCode(this)" data-code="${code
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>复制</span>
+        </button>
+      </div>
+      <pre><code class="hljs language-${lang}">${highlightedCode}</code></pre>
+    </div>`
+  })
+
   // 行内代码
-  html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
+  html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
   // 粗体
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
   // 斜体
@@ -244,6 +353,31 @@ const formatMarkdown = (text: string) => {
   html = html.replace(/\n/g, '<br>')
 
   return html
+}
+
+// 复制代码块（全局函数）
+if (typeof window !== 'undefined') {
+  ;(window as any).copyCode = async function (btn: HTMLButtonElement) {
+    const code = btn.getAttribute('data-code') || ''
+    const decodedCode = code.replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+
+    try {
+      await navigator.clipboard.writeText(decodedCode)
+      const originalText = btn.innerHTML
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+      <span>已复制</span>`
+      btn.classList.add('copied')
+
+      setTimeout(() => {
+        btn.innerHTML = originalText
+        btn.classList.remove('copied')
+      }, 2000)
+    } catch (error) {
+      console.error('复制失败:', error)
+    }
+  }
 }
 
 // 处理键盘事件
@@ -267,6 +401,87 @@ const handleInputFocus = () => {
 // 处理滚动
 const handleScroll = () => {
   // 可以在这里添加滚动到底部自动加载历史消息的逻辑
+}
+
+// 复制消息
+const handleCopy = async (content: string) => {
+  try {
+    await copyToClipboard(content)
+    ElMessage.success('已复制到剪贴板')
+  } catch (error) {
+    ElMessage.error('复制失败')
+  }
+}
+
+// 编辑消息
+const handleEdit = (msg: ChatMessage) => {
+  editingMessageId.value = msg.id || null
+  editingContent.value = msg.content
+}
+
+// 取消编辑
+const cancelEdit = () => {
+  editingMessageId.value = null
+  editingContent.value = ''
+}
+
+// 保存编辑
+const saveEdit = async (msg: ChatMessage) => {
+  if (!editingContent.value.trim()) {
+    ElMessage.warning('消息内容不能为空')
+    return
+  }
+
+  if (!msg.id) {
+    ElMessage.warning('消息ID不存在，无法编辑')
+    return
+  }
+
+  try {
+    await updateMessageApi(msg.id, { content: editingContent.value })
+
+    // 更新本地状态
+    const messageIndex = messages.value.findIndex((m) => m.id === msg.id)
+    if (messageIndex !== -1) {
+      messages.value[messageIndex].content = editingContent.value
+    }
+
+    ElMessage.success('消息已更新')
+    cancelEdit()
+  } catch (error: any) {
+    ElMessage.error(error.message || '更新消息失败')
+  }
+}
+
+// 删除消息
+const handleDelete = async (msg: ChatMessage) => {
+  if (!msg.id) {
+    ElMessage.warning('消息ID不存在，无法删除')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm('确定要删除这条消息吗？', '确认删除', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await deleteMessageApi(msg.id)
+
+    // 删除本地状态
+    const messageIndex = messages.value.findIndex((m) => m.id === msg.id)
+    if (messageIndex !== -1) {
+      messages.value.splice(messageIndex, 1)
+    }
+
+    ElMessage.success('消息已删除')
+  } catch (error) {
+    // 用户取消删除
+    if (error !== 'cancel') {
+      ElMessage.error('删除消息失败')
+    }
+  }
 }
 
 // 加载对话消息
@@ -658,16 +873,87 @@ watch(
               font-size: 0.9em;
             }
 
-            :deep(pre) {
-              background: rgba(0, 0, 0, 0.05);
-              padding: 12px;
+            :deep(.inline-code) {
+              background: rgba(0, 0, 0, 0.08);
+              padding: 2px 6px;
+              border-radius: 4px;
+              font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+              font-size: 0.9em;
+              color: #c7254e;
+            }
+
+            // 代码块容器
+            :deep(.code-block-wrapper) {
+              margin: 12px 0;
               border-radius: 8px;
+              overflow: hidden;
+              background: #1e1e1e;
+              border: 1px solid rgba(0, 0, 0, 0.1);
+
+              .code-block-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 8px 12px;
+                background: #2d2d2d;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+
+                .code-language {
+                  font-size: 12px;
+                  color: #888;
+                  text-transform: uppercase;
+                  font-weight: 600;
+                }
+
+                .copy-code-btn {
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                  padding: 4px 8px;
+                  background: rgba(255, 255, 255, 0.1);
+                  border: none;
+                  border-radius: 4px;
+                  color: #ddd;
+                  font-size: 12px;
+                  cursor: pointer;
+                  transition: all 0.2s;
+
+                  &:hover {
+                    background: rgba(255, 255, 255, 0.15);
+                    color: #fff;
+                  }
+
+                  &.copied {
+                    background: rgba(76, 175, 80, 0.3);
+                    color: #4caf50;
+                  }
+
+                  svg {
+                    flex-shrink: 0;
+                  }
+                }
+              }
+            }
+
+            :deep(pre) {
+              background: #1e1e1e;
+              padding: 12px;
+              border-radius: 0;
               overflow-x: auto;
-              margin: 8px 0;
+              margin: 0;
 
               code {
                 background: transparent;
                 padding: 0;
+                color: #d4d4d4;
+                font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Courier New', monospace;
+                font-size: 13px;
+                line-height: 1.6;
+                display: block;
+
+                &.hljs {
+                  background: transparent;
+                }
               }
             }
 
@@ -714,6 +1000,57 @@ watch(
                 animation-delay: 0.4s;
               }
             }
+          }
+
+          // 消息操作按钮
+          .message-actions {
+            display: flex;
+            gap: 4px;
+            margin-top: 8px;
+            opacity: 0;
+            transition: opacity 0.2s;
+
+            .action-btn {
+              padding: 4px 8px;
+              height: 28px;
+              border-radius: 6px;
+
+              &:hover {
+                background: var(--el-fill-color-light);
+              }
+
+              &.delete-btn:hover {
+                color: var(--el-color-danger);
+              }
+            }
+          }
+        }
+
+        // 悬浮时显示操作按钮
+        .message:hover .message-actions {
+          opacity: 1;
+        }
+
+        // 编辑模式
+        .message-edit-mode {
+          width: 100%;
+          padding: 12px;
+          background: var(--el-bg-color);
+          border: 1px solid var(--el-border-color);
+          border-radius: 12px;
+
+          .edit-textarea {
+            margin-bottom: 12px;
+
+            :deep(.el-textarea__inner) {
+              border-radius: 8px;
+            }
+          }
+
+          .edit-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
           }
         }
 

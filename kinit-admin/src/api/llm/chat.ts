@@ -227,3 +227,18 @@ export const getAnnotationsApi = (params: {
 export const deleteAnnotationApi = (annotationId: number): Promise<IResponse> => {
   return request.delete({ url: `/llm/annotations/${annotationId}` })
 }
+
+// ==================== 消息操作 API ====================
+
+// 更新消息内容
+export const updateMessageApi = (
+  messageId: number | string,
+  data: { content: string }
+): Promise<IResponse> => {
+  return request.put({ url: `/llm/messages/${messageId}`, data })
+}
+
+// 删除消息
+export const deleteMessageApi = (messageId: number | string): Promise<IResponse> => {
+  return request.delete({ url: `/llm/messages/${messageId}` })
+}
