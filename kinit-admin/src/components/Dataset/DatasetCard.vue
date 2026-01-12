@@ -2,10 +2,21 @@
   <div class="dataset-card" @click="handleClick">
     <div class="card-header">
       <div class="header-left">
-        <el-icon class="dataset-icon"><Document /></el-icon>
-        <span class="dataset-name" :title="dataset.name">{{ dataset.name }}</span>
+        <div class="dataset-icon-wrapper">
+          <el-icon class="dataset-icon"><Document /></el-icon>
+        </div>
+        <div class="dataset-info">
+          <span class="dataset-name" :title="dataset.name">{{ dataset.name }}</span>
+          <el-tag
+            :type="getIndexingType(dataset.indexing_technique)"
+            size="small"
+            class="technique-tag"
+          >
+            {{ getIndexingText(dataset.indexing_technique) }}
+          </el-tag>
+        </div>
       </div>
-      <el-dropdown trigger="click" @command="handleCommand" @click.stop>
+      <el-dropdown trigger="click" @command="handleCommand" @click.stop placement="bottom-end">
         <el-button link class="more-btn" @click.stop>
           <el-icon><MoreFilled /></el-icon>
         </el-button>
@@ -32,32 +43,42 @@
       <p class="dataset-description" v-if="dataset.description" :title="dataset.description">
         {{ dataset.description }}
       </p>
-      <p class="dataset-description empty" v-else> 暂无描述 </p>
-
-      <div class="dataset-stats">
-        <div class="stat-item">
-          <el-icon><Document /></el-icon>
-          <span>{{ dataset.document_count || 0 }} 文档</span>
-        </div>
-        <div class="stat-item">
-          <el-icon><EditPen /></el-icon>
-          <span>{{ formatNumber(dataset.word_count || 0) }} 字</span>
-        </div>
-      </div>
+      <p class="dataset-description empty" v-else>暂无描述</p>
     </div>
 
     <div class="card-footer">
-      <el-tag :type="getIndexingType(dataset.indexing_technique)" size="small">
-        {{ getIndexingText(dataset.indexing_technique) }}
-      </el-tag>
-      <span class="create-time">{{ formatTime(dataset.create_datetime) }}</span>
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-icon document">
+            <el-icon><Document /></el-icon>
+          </div>
+          <div class="stat-content">
+            <div class="stat-value">{{ dataset.document_count || 0 }}</div>
+            <div class="stat-label">文档</div>
+          </div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <div class="stat-icon words">
+            <el-icon><EditPen /></el-icon>
+          </div>
+          <div class="stat-content">
+            <div class="stat-value">{{ formatNumber(dataset.word_count || 0) }}</div>
+            <div class="stat-label">字数</div>
+          </div>
+        </div>
+      </div>
+      <div class="create-time">
+        <el-icon class="time-icon"><Clock /></el-icon>
+        <span>{{ formatTime(dataset.create_datetime) }}</span>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ElIcon, ElButton, ElDropdown, ElDropdownMenu, ElDropdownItem, ElTag } from 'element-plus'
-import { Document, MoreFilled, Edit, Delete, EditPen } from '@element-plus/icons-vue'
+import { Document, MoreFilled, Edit, Delete, EditPen, Clock } from '@element-plus/icons-vue'
 import { formatNumber } from '@/utils/format'
 import { formatRelativeTime } from '@/utils/time'
 import { INDEXING_TECHNIQUE_TEXT, INDEXING_TECHNIQUE_TAG_TYPE } from '@/utils/constants'
@@ -122,109 +143,255 @@ const formatTime = (time?: string): string => {
 
 <style scoped lang="scss">
 .dataset-card {
-  background: var(--card-bg);
-  border-radius: var(--border-radius-lg);
-  box-shadow: var(--card-shadow);
-  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 24px;
   cursor: pointer;
-  transition: all var(--transition-duration-base) var(--transition-ease);
-  min-height: 240px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  min-height: 260px;
   display: flex;
   flex-direction: column;
+  position: relative;
+  overflow: hidden;
+
+  // 悬停渐变背景
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s ease;
+  }
 
   &:hover {
-    box-shadow: var(--card-hover-shadow);
-    transform: translateY(-2px);
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+    border-color: #d1d5db;
+
+    &::before {
+      transform: scaleX(1);
+    }
+
+    .dataset-icon-wrapper {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      transform: scale(1.05);
+
+      .dataset-icon {
+        color: #ffffff;
+      }
+    }
+
+    .more-btn {
+      opacity: 1;
+    }
   }
 
   .card-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     margin-bottom: 16px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--border-lighter);
 
     .header-left {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
+      gap: 12px;
       flex: 1;
       min-width: 0;
 
-      .dataset-icon {
-        font-size: 24px;
-        color: var(--color-primary);
-        margin-right: 8px;
+      .dataset-icon-wrapper {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: #f3f4f6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         flex-shrink: 0;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+        .dataset-icon {
+          font-size: 22px;
+          color: #6b7280;
+          transition: all 0.3s ease;
+        }
       }
 
-      .dataset-name {
-        font-size: 16px;
-        font-weight: 600;
-        color: var(--text-primary);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      .dataset-info {
+        flex: 1;
+        min-width: 0;
+
+        .dataset-name {
+          display: block;
+          font-size: 16px;
+          font-weight: 600;
+          color: #111827;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          margin-bottom: 6px;
+          line-height: 1.4;
+        }
+
+        .technique-tag {
+          border-radius: 6px;
+          font-weight: 500;
+          font-size: 12px;
+        }
       }
     }
 
     .more-btn {
-      color: var(--text-secondary);
-      padding: 4px;
+      color: #9ca3af;
+      padding: 6px;
+      border-radius: 8px;
+      opacity: 0;
+      transition: all 0.3s ease;
+      flex-shrink: 0;
 
       &:hover {
-        color: var(--color-primary);
+        color: #667eea;
+        background: #f3f4f6;
       }
     }
   }
 
   .card-body {
     flex: 1;
-    margin-bottom: 16px;
+    margin-bottom: 20px;
 
     .dataset-description {
       font-size: 14px;
-      color: var(--text-regular);
+      color: #6b7280;
       line-height: 1.6;
-      margin: 0 0 16px 0;
+      margin: 0;
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
       overflow: hidden;
+      min-height: 63px; // 3行的高度
 
       &.empty {
-        color: var(--text-placeholder);
-      }
-    }
-
-    .dataset-stats {
-      display: flex;
-      gap: 24px;
-
-      .stat-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 14px;
-        color: var(--text-secondary);
-
-        .el-icon {
-          font-size: 16px;
-        }
+        color: #d1d5db;
+        font-style: italic;
       }
     }
   }
 
   .card-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 12px;
-    border-top: 1px solid var(--border-lighter);
+    border-top: 1px solid #f3f4f6;
+    padding-top: 16px;
+
+    .stats-row {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 12px;
+
+      .stat-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+
+        .stat-icon {
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+
+          .el-icon {
+            font-size: 18px;
+            color: #ffffff;
+          }
+
+          &.document {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+          }
+
+          &.words {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+          }
+        }
+
+        .stat-content {
+          .stat-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: #111827;
+            line-height: 1;
+            margin-bottom: 2px;
+          }
+
+          .stat-label {
+            font-size: 12px;
+            color: #9ca3af;
+            line-height: 1;
+          }
+        }
+      }
+
+      .stat-divider {
+        width: 1px;
+        background: #e5e7eb;
+        margin: 4px 0;
+      }
+    }
 
     .create-time {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-size: 12px;
-      color: var(--text-placeholder);
+      color: #9ca3af;
+
+      .time-icon {
+        font-size: 14px;
+      }
+    }
+  }
+}
+
+// 响应式调整
+@media (max-width: 767px) {
+  .dataset-card {
+    padding: 20px;
+
+    .card-header {
+      .more-btn {
+        opacity: 1; // 移动端始终显示
+      }
+    }
+
+    .card-footer {
+      .stats-row {
+        gap: 12px;
+
+        .stat-item {
+          .stat-icon {
+            width: 32px;
+            height: 32px;
+
+            .el-icon {
+              font-size: 16px;
+            }
+          }
+
+          .stat-content {
+            .stat-value {
+              font-size: 16px;
+            }
+          }
+        }
+      }
     }
   }
 }
