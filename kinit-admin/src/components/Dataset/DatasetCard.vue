@@ -6,11 +6,11 @@
         <span class="dataset-name" :title="dataset.name">{{ dataset.name }}</span>
       </div>
       <el-dropdown trigger="click" @command="handleCommand" @click.stop>
-        <el-button link class="more-btn">
+        <el-button link class="more-btn" @click.stop>
           <el-icon><MoreFilled /></el-icon>
         </el-button>
         <template #dropdown>
-          <el-dropdown-menu>
+          <el-dropdown-menu @click.stop>
             <el-dropdown-item command="edit">
               <el-icon><Edit /></el-icon>
               <span>编辑</span>
@@ -85,6 +85,7 @@ const emit = defineEmits<{
 }>()
 
 const handleClick = () => {
+  // 点击卡片时打开文档管理界面
   emit('click', props.dataset)
   emit('viewDocuments', props.dataset)
 }
