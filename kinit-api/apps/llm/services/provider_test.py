@@ -141,7 +141,15 @@ class ProviderConnectionTester:
         :param config: 提供商配置
         :return: 测试结果
         """
-        if provider_type == "openai":
+        # 标准化provider_type：去除空格并转为小写
+        provider_type = provider_type.strip().lower() if provider_type else ""
+        
+        # OpenAI兼容的提供商（使用OpenAI的测试方法）
+        openai_compatible_providers = {
+            "openai", "qwen", "glm", "moonshot", "yi", "deepseek", "mistral", "ollama"
+        }
+        
+        if provider_type in openai_compatible_providers:
             return await ProviderConnectionTester.test_openai(config)
         elif provider_type == "anthropic":
             return await ProviderConnectionTester.test_anthropic(config)
@@ -206,7 +214,15 @@ class ProviderConnectionTester:
     @staticmethod
     async def fetch_provider_models(provider_type: str, config: ProviderConfig) -> dict:
         """获取提供商模型列表"""
-        if provider_type == "openai":
+        # 标准化provider_type：去除空格并转为小写
+        provider_type = provider_type.strip().lower() if provider_type else ""
+        
+        # OpenAI兼容的提供商（使用OpenAI的方法获取模型列表）
+        openai_compatible_providers = {
+            "openai", "qwen", "glm", "moonshot", "yi", "deepseek", "mistral", "ollama"
+        }
+        
+        if provider_type in openai_compatible_providers:
             return await ProviderConnectionTester.fetch_openai_models(config)
         elif provider_type == "anthropic":
             return await ProviderConnectionTester.fetch_anthropic_models(config)
