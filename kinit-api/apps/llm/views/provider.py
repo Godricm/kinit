@@ -12,12 +12,32 @@ from utils.response import SuccessResponse, ErrorResponse
 from core.dependencies import IdList
 from apps.vadmin.auth.utils.current import AllUserAuth
 from apps.vadmin.auth.utils.validation.auth import Auth
+from core.model_runtime.client_factory import LLMClientFactory
 from .. import schemas, crud, models
 from ..params import ProviderParams
 from ..services.provider_test import ProviderConnectionTester
 from ..utils.encryption import get_encrypter
 
 app = APIRouter()
+
+
+###########################################################
+#    提供商类型和配置信息
+###########################################################
+@app.get("/providers/supported", summary="获取所有支持的提供商类型")
+async def get_supported_providers(
+        auth: Auth = Depends(AllUserAuth())
+):
+    """
+    获取系统支持的所有提供商类型信息
+    
+    包含：
+    - 提供商名称和描述
+    - 默认Base URL
+    - 是否兼容OpenAI格式
+    """
+    providers_info = LLMClientFactory.get_all_providers()
+    return SuccessResponse(providers_info)
 
 
 ###########################################################

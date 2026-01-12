@@ -14,7 +14,8 @@ from sqlalchemy import select, update
 from datetime import datetime
 from loguru import logger
 
-from core.model_runtime import LLMClient, Message as LLMMessage, OpenAIClient, AnthropicClient
+from core.model_runtime import LLMClient, Message as LLMMessage
+from core.model_runtime.client_factory import LLMClientFactory
 from .. import crud, models
 from ..schemas import chat, conversation
 from ..utils.encryption import get_encrypter
@@ -40,22 +41,31 @@ class ChatService:
         self.encrypter = get_encrypter()
     
     def _get_llm_client(self, provider: models.LLMProvider, provider_config: dict) -> LLMClient:
-        """获取 LLM 客户端"""
+        """
+        获取 LLM 客户端（使用工厂模式）
+        
+        支持的提供商类型：
+        - openai: OpenAI GPT系列
+        - anthropic: Anthropic Claude系列
+        - qwen: 阿里云通义千问
+        - glm: 智谱AI ChatGLM
+        - moonshot: 月之暗面 Kimi
+        - yi: 零一万物 Yi
+        - deepseek: 深度求索 DeepSeek
+        - mistral: Mistral AI
+        - ollama: Ollama本地部署
+        """
         config = self.encrypter.decrypt_config(provider.config_encrypted)
         
-        if provider.type == "openai":
-            return OpenAIClient(
+        try:
+            return LLMClientFactory.create_client(
+                provider_type=provider.type,
                 api_key=config.get("api_key", provider_config.get("api_key")),
                 base_url=config.get("base_url", provider_config.get("base_url")),
-                organization_id=config.get("organization_id")
+                organization_id=config.get("organization_id")  # OpenAI特有参数
             )
-        elif provider.type == "anthropic":
-            return AnthropicClient(
-                api_key=config.get("api_key", provider_config.get("api_key")),
-                base_url=config.get("base_url", provider_config.get("base_url"))
-            )
-        else:
-            raise CustomException(f"不支持的提供商类型: {provider.type}", code=status.HTTP_ERROR)
+        except ValueError as e:
+            raise CustomException(str(e), code=status.HTTP_ERROR)
     
     async def _get_or_create_conversation(
         self,

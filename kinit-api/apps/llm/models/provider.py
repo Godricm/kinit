@@ -23,7 +23,7 @@ class LLMProvider(BaseModel):
     )
 
     name: Mapped[str] = mapped_column(String(255), nullable=False, comment='提供商名称')
-    type: Mapped[str] = mapped_column(String(50), nullable=False, comment='提供商类型：openai/anthropic/custom')
+    type: Mapped[str] = mapped_column(String(50), nullable=False, comment='提供商类型：openai/anthropic/qwen/glm/moonshot/yi/deepseek/mistral/ollama/custom')
     icon: Mapped[str | None] = mapped_column(String(255), comment='图标URL')
     description: Mapped[str | None] = mapped_column(Text, comment='描述')
     config_encrypted: Mapped[str] = mapped_column(Text, nullable=False, comment='加密配置（JSON格式）')

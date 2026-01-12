@@ -1,7 +1,7 @@
 <script setup lang="tsx">
 import { Form, FormSchema } from '@/components/Form'
 import { useForm } from '@/hooks/web/useForm'
-import { PropType, reactive, watch, ref } from 'vue'
+import { PropType, reactive, watch, ref, computed } from 'vue'
 import { useValidator } from '@/hooks/web/useValidator'
 import { getProviderApi, testProviderConfigApi } from '@/api/llm/provider'
 import { ElMessage } from 'element-plus'
@@ -17,7 +17,50 @@ const props = defineProps({
 })
 
 const { formRegister, formMethods } = useForm()
-const { setValues, getFormData, getElFormExpose } = formMethods
+const { setValues, getFormData, getElFormExpose, getValue } = formMethods
+
+// 各提供商的默认Base URL配置
+const DEFAULT_BASE_URLS: Record<string, string> = {
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com',
+  qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  glm: 'https://open.bigmodel.cn/api/paas/v4',
+  moonshot: 'https://api.moonshot.cn/v1',
+  yi: 'https://api.lingyiwanwu.com/v1',
+  deepseek: 'https://api.deepseek.com/v1',
+  mistral: 'https://api.mistral.ai/v1',
+  ollama: 'http://localhost:11434/v1'
+}
+
+// 各提供商的API Key获取说明
+const API_KEY_HINTS: Record<string, string> = {
+  openai: '在 https://platform.openai.com/api-keys 获取',
+  anthropic: '在 https://console.anthropic.com 获取',
+  qwen: '在阿里云DashScope控制台获取',
+  glm: '在智谱AI开放平台 https://open.bigmodel.cn 获取',
+  moonshot: '在 https://platform.moonshot.cn 获取',
+  yi: '在零一万物开放平台 https://platform.01.ai 获取',
+  deepseek: '在 https://platform.deepseek.com 获取',
+  mistral: '在 https://console.mistral.ai 获取',
+  ollama: '本地部署无需API Key，可留空'
+}
+
+// 动态获取当前提供商类型
+const currentProviderType = ref<string>('openai')
+
+// 计算Base URL的placeholder
+const baseUrlPlaceholder = computed(() => {
+  const type = currentProviderType.value
+  const defaultUrl = DEFAULT_BASE_URLS[type]
+  return defaultUrl ? `默认: ${defaultUrl}` : '请输入 Base URL（可选）'
+})
+
+// 计算API Key的placeholder
+const apiKeyPlaceholder = computed(() => {
+  const type = currentProviderType.value
+  const hint = API_KEY_HINTS[type]
+  return hint ? `请输入 API Key（${hint}）` : '请输入 API Key'
+})
 
 const formSchema = reactive<FormSchema[]>([
   {
@@ -42,10 +85,36 @@ const formSchema = reactive<FormSchema[]>([
     componentProps: {
       placeholder: '请选择提供商类型',
       options: [
-        { label: 'OpenAI', value: 'openai' },
-        { label: 'Anthropic', value: 'anthropic' },
+        // 国际提供商
+        { label: 'OpenAI (GPT系列)', value: 'openai' },
+        { label: 'Anthropic (Claude系列)', value: 'anthropic' },
+        { label: 'Mistral AI', value: 'mistral' },
+        
+        // 国产LLM
+        { label: '阿里云通义千问 (Qwen)', value: 'qwen' },
+        { label: '智谱AI (ChatGLM)', value: 'glm' },
+        { label: '月之暗面 (Kimi)', value: 'moonshot' },
+        { label: '零一万物 (Yi)', value: 'yi' },
+        { label: '深度求索 (DeepSeek)', value: 'deepseek' },
+        
+        // 本地部署
+        { label: 'Ollama (本地部署)', value: 'ollama' },
+        
+        // 自定义
         { label: '自定义', value: 'custom' }
-      ]
+      ],
+      onChange: (value: any) => {
+        currentProviderType.value = value
+        // 自动填充默认Base URL
+        const defaultUrl = DEFAULT_BASE_URLS[value]
+        if (defaultUrl) {
+          // 如果用户未手动填写Base URL，则自动填充
+          const currentBaseUrl = getValue('config.base_url')
+          if (!currentBaseUrl) {
+            setValues({ 'config.base_url': defaultUrl })
+          }
+        }
+      }
     },
     rules: required()
   },
@@ -91,7 +160,9 @@ const formSchema = reactive<FormSchema[]>([
     componentProps: {
       type: 'password',
       showPassword: true,
-      placeholder: '请输入 API Key'
+      get placeholder() {
+        return apiKeyPlaceholder.value
+      }
     },
     rules: required()
   },
@@ -103,7 +174,9 @@ const formSchema = reactive<FormSchema[]>([
     },
     component: 'Input',
     componentProps: {
-      placeholder: '请输入 Base URL（可选，默认使用官方地址）'
+      get placeholder() {
+        return baseUrlPlaceholder.value
+      }
     }
   },
   {
@@ -170,19 +243,23 @@ watch(
           const res = await getProviderApi(currentRow.id)
           if (res.code === 200 && res.data) {
             setValues(res.data)
+            currentProviderType.value = res.data.type || 'openai'
           }
         } catch (error) {
           console.error('获取提供商详情失败:', error)
           setValues(currentRow)
+          currentProviderType.value = currentRow.type || 'openai'
         }
       } else {
         setValues(currentRow)
+        currentProviderType.value = currentRow.type || 'openai'
       }
     } else {
       setValues({
         type: 'openai',
         config: {}
       })
+      currentProviderType.value = 'openai'
     }
   },
   {
