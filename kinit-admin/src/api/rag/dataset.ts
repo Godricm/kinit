@@ -91,8 +91,8 @@ export const uploadDocumentApi = (datasetId: number, file: File) => {
   formData.append('file', file)
   return request.post({
     url: `/rag/datasets/${datasetId}/documents/upload`,
-    data: formData,
-    headers: { 'Content-Type': 'multipart/form-data' }
+    data: formData
+    // 注意：不要手动设置 Content-Type，让浏览器自动设置（包括 boundary）
   })
 }
 

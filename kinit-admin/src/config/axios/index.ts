@@ -6,13 +6,17 @@ const { default_headers } = config
 
 const request = (option: any) => {
   const { url, method, params, data, headersType, responseType } = option
+  
+  // 如果data是FormData，不要设置Content-Type，让浏览器自动设置
+  const isFormData = data instanceof FormData
+  
   return service({
     url: url,
     method,
     params,
     data,
     responseType: responseType,
-    headers: {
+    headers: isFormData ? {} : {
       'Content-Type': headersType || default_headers
     }
   })
