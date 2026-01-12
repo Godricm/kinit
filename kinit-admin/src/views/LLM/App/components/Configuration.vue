@@ -305,6 +305,27 @@ const handleSave = async () => {
       if (res.code === 200) {
         ElMessage.success('配置保存成功')
         emit('refresh')
+
+        // 保存成功后，重新加载配置以确保级联选择器正确显示
+        if (props.appDetail?.id || props.appId) {
+          try {
+            const appId = props.appDetail?.id || props.appId
+            const refreshRes = await getAppApi(appId)
+            if (refreshRes.code === 200 && refreshRes.data) {
+              const config = refreshRes.data.config || {}
+
+              // 重新设置级联选择器的值
+              await nextTick()
+              if (config.provider_id && config.model_id) {
+                const cascaderVal: [number, string] = [config.provider_id, config.model_id]
+                cascaderValue.value = cascaderVal
+                await setValue('config.model_cascader', cascaderVal)
+              }
+            }
+          } catch (error) {
+            console.error('重新加载配置失败:', error)
+          }
+        }
       } else {
         ElMessage.error(res.msg || '保存失败')
       }
@@ -330,24 +351,26 @@ watch(
   () => props.appDetail,
   async (appDetail) => {
     if (appDetail && appDetail.id) {
-      await loadProviders()
-      await loadPromptTemplates()
+      // 先加载所有数据（包括级联数据）
+      await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData()])
 
       try {
         const res = await getAppApi(appDetail.id)
         if (res.code === 200 && res.data) {
           const config = res.data.config || {}
 
-          // 设置级联选择器的值
-          if (config.provider_id && config.model_id) {
-            cascaderValue.value = [config.provider_id, config.model_id]
-            setValue('config.model_cascader', [config.provider_id, config.model_id])
-          }
-
-          // 只设置配置相关字段
+          // 先设置配置相关字段
           setValues({
             config: config
           })
+
+          // 等待级联数据加载完成后再设置级联选择器的值
+          await nextTick()
+          if (config.provider_id && config.model_id) {
+            const cascaderVal: [number, string] = [config.provider_id, config.model_id]
+            cascaderValue.value = cascaderVal
+            await setValue('config.model_cascader', cascaderVal)
+          }
 
           // 如果已有 prompt_template_id，加载模板详情
           if (config.prompt_template_id) {
