@@ -18,6 +18,7 @@ from apps.llm.views.app import app as llm_app_app
 from apps.llm.views.prompt import app as llm_prompt_app
 from apps.llm.views.chat import app as llm_chat_app
 from apps.rag.views.dataset import app as rag_dataset_app
+from apps.rag.views.retrieval import app as rag_retrieval_app
 
 
 # 引入应用中的路由
@@ -35,4 +36,5 @@ urlpatterns = [
     {"ApiRouter": llm_prompt_app, "prefix": "/llm", "tags": ["LLM管理"]},
     {"ApiRouter": llm_chat_app, "prefix": "/llm", "tags": ["LLM管理"]},
     {"ApiRouter": rag_dataset_app, "prefix": "/rag", "tags": ["知识库管理"]},
+    {"ApiRouter": rag_retrieval_app, "prefix": "/rag", "tags": ["知识库管理"]},
 ]

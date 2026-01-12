@@ -12,6 +12,7 @@ from typing import AsyncIterator, List, Optional, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from datetime import datetime
+from loguru import logger
 
 from core.model_runtime import LLMClient, Message as LLMMessage, OpenAIClient, AnthropicClient
 from .. import crud, models
@@ -209,7 +210,36 @@ class ChatService:
         conv_uuid = conv.uuid
         conv_from_source = conv.from_source
         
-        # === 5. 获取历史消息 ===
+        # === 5. RAG 检索（如果应用配置了知识库）===
+        rag_context = ""
+        dataset_ids = app.config.get("dataset_ids", []) if app.config else []
+        
+        if dataset_ids:
+            try:
+                from apps.rag.services.retrieval_service import RetrievalService
+                from application import settings
+                
+                retrieval_service = RetrievalService(self.db)
+                rag_results = await retrieval_service.retrieve(
+                    dataset_ids=dataset_ids,
+                    query=request.message,
+                    top_k=app.config.get("rag_top_k", 4),
+                    score_threshold=app.config.get("rag_score_threshold", 0.7),
+                    embedding_provider=getattr(settings, 'EMBEDDING_PROVIDER', 'openai'),
+                    embedding_api_key=getattr(settings, 'OPENAI_API_KEY', None),
+                    embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
+                    qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
+                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
+                )
+                
+                if rag_results:
+                    rag_context = retrieval_service.format_retrieval_context(rag_results)
+                    logger.info(f"RAG检索成功，找到 {len(rag_results)} 条相关文档")
+            except Exception as e:
+                logger.error(f"RAG检索失败: {str(e)}")
+                # RAG失败不影响对话流程，继续执行
+        
+        # === 6. 获取历史消息 ===
         history_result = await self.db.execute(
             select(models.Message)
             .where(models.Message.conversation_id == conv_id)
@@ -218,12 +248,37 @@ class ChatService:
         )
         history_messages = history_result.scalars().all()
         
-        # === 6. 构建消息列表 ===
+        # === 7. 构建消息列表 ===
         messages: List[LLMMessage] = []
         
         # 添加系统提示词
         if system_prompt:
-            messages.append(LLMMessage(role="system", content=system_prompt))
+            # 如果有RAG上下文，增强系统提示词
+            if rag_context:
+                enhanced_system_prompt = f"""{system_prompt}
+
+## 知识库参考信息
+
+以下是从知识库中检索到的相关信息，请基于这些信息回答用户问题。如果参考信息与用户问题相关，请优先使用参考信息；如果不相关，则使用你的通用知识回答。
+
+{rag_context}
+
+---
+
+请根据以上参考信息，结合用户的问题进行回答。"""
+                messages.append(LLMMessage(role="system", content=enhanced_system_prompt))
+            else:
+                messages.append(LLMMessage(role="system", content=system_prompt))
+        elif rag_context:
+            # 如果没有系统提示词但有RAG上下文，创建一个包含RAG上下文的系统提示词
+            rag_system_prompt = f"""请基于以下从知识库中检索到的信息回答用户问题：
+
+{rag_context}
+
+---
+
+请根据以上参考信息，结合用户的问题进行回答。"""
+            messages.append(LLMMessage(role="system", content=rag_system_prompt))
         
         # 添加历史消息（排除刚保存的用户消息，因为会在下面添加）
         for msg in history_messages[:-1]:
@@ -232,7 +287,7 @@ class ChatService:
         # 添加当前用户消息
         messages.append(LLMMessage(role="user", content=request.message))
         
-        # === 7. 创建助手消息（占位） ===
+        # === 8. 创建助手消息（占位） ===
         assistant_msg = await self._create_message(
             conversation_id=conv_id,
             conversation_uuid=conv_uuid,
@@ -250,7 +305,7 @@ class ChatService:
         # 现在一次性 commit 所有数据库操作
         await self.db.commit()
         
-        # === 8. 初始化事件生成器 ===
+        # === 9. 初始化事件生成器 ===
         event_generator = StreamEventGenerator(
             conversation_id=conv_uuid,
             message_id=assistant_msg_uuid

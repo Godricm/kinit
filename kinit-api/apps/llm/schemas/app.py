@@ -22,6 +22,13 @@ class LLMAppConfig(BaseModel):
     prompt_template_id: int | None = Field(None, description="Prompt模板ID（从模板库中选择）")
     prompt_content: str | None = Field(None, description="自定义Prompt内容（如果未选择模板，则可直接填写）")
     prompt_variables: dict[str, Any] | None = Field(None, description="Prompt变量值（用于渲染模板中的变量）")
+    
+    # RAG 配置
+    dataset_ids: list[int] | None = Field(None, description="关联的知识库ID列表")
+    rag_enabled: bool | None = Field(False, description="是否启用RAG检索")
+    rag_top_k: int | None = Field(4, description="RAG检索返回结果数量")
+    rag_score_threshold: float | None = Field(0.7, description="RAG检索相似度阈值")
+    
     # 其他配置字段可以根据不同模式扩展
 
 
