@@ -696,18 +696,24 @@ watch(
 
   .message-list {
     flex: 1;
-    overflow-y: auto;
+    overflow: hidden;
     background: #fafafa;
+    min-height: 0; // 确保 flex 子元素可以收缩
+
+    :deep(.el-scrollbar) {
+      height: 100%;
+    }
 
     :deep(.el-scrollbar__wrap) {
       overflow-x: hidden;
+      overflow-y: auto;
+      height: 100%;
     }
 
     .message-container {
       padding: 24px 0;
       max-width: 900px;
       margin: 0 auto;
-      min-height: 100%;
 
       // 空状态
       .loading-messages {
