@@ -453,6 +453,22 @@ const baseFormSchema = computed<FormSchema[]>(() => [
     }
   },
   {
+    field: 'config.response_mode',
+    label: '响应模式',
+    colProps: {
+      span: 12
+    },
+    component: 'Select',
+    componentProps: {
+      placeholder: '选择响应模式',
+      options: [
+        { label: 'JSON格式', value: 'json' },
+        { label: 'SSE流式', value: 'sse' }
+      ]
+    },
+    value: 'json'
+  },
+  {
     field: 'config',
     label: 'Prompt 配置',
     colProps: {
