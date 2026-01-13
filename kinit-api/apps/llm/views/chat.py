@@ -76,37 +76,28 @@ async def chat(
             }
         )
     else:
-        # 非流式响应：解析 SSE 格式，提取 JSON 数据
+        # 非流式响应：直接返回 JSON 数据
         result_data = None
         async for chunk in chat_service.chat(request, auth.user.id):
-            # chunk 是 SSE 格式字符串，例如: "event: message\ndata: {...}\n\n"
-            # 提取 data 部分
             if chunk:
-                # 查找 data: 后面的内容
-                data_match = re.search(r'data:\s*({.*?})\s*\n', chunk, re.DOTALL)
-                if data_match:
-                    try:
-                        data_json = json.loads(data_match.group(1))
-                        # 如果是 message 事件，保存数据
-                        if data_json.get('event') == 'message' or 'content' in data_json:
-                            result_data = data_json
-                    except json.JSONDecodeError:
-                        pass
+                try:
+                    # chunk 是 JSON 格式字符串，直接解析
+                    result_data = json.loads(chunk)
+                except json.JSONDecodeError:
+                    # 如果不是 JSON，可能是 SSE 格式（兼容处理）
+                    data_match = re.search(r'data:\s*({.*?})\s*\n', chunk, re.DOTALL)
+                    if data_match:
+                        try:
+                            result_data = json.loads(data_match.group(1))
+                        except json.JSONDecodeError:
+                            pass
         
         # 如果没有解析到数据，返回错误
         if not result_data:
             raise CustomException("无法解析响应数据", code=status.HTTP_ERROR)
         
-        # 转换为前端期望的格式
-        response_data = {
-            "conversation_id": result_data.get("conversation_id_int") or result_data.get("conversation_id"),
-            "message_id": result_data.get("message_id_int") or result_data.get("message_id"),
-            "content": result_data.get("content", ""),
-            "finish_reason": result_data.get("finish_reason", "stop"),
-            "usage": result_data.get("usage", {})
-        }
-        
-        return SuccessResponse(response_data)
+        # 直接返回解析后的数据
+        return SuccessResponse(result_data)
 
 
 @app.post("/messages/{message_id}/feedback", summary="添加消息反馈")

@@ -228,16 +228,13 @@ class ChatService:
             })
             yield await event_generator.yield_done()
         else:
-            # 非流式返回
-            event = StreamEvent.create_message_event(
-                content=default_reply,
-                conversation_id=conv.uuid,
-                message_id=assistant_msg.uuid,
-                role="assistant"
-            )
-            event.data.update({
-                "conversation_id_int": conv.id,
-                "message_id_int": assistant_msg.id,
+            # 非流式返回 JSON 格式
+            response_data = {
+                "conversation_id": conv.id,
+                "conversation_uuid": conv.uuid,
+                "message_id": assistant_msg.id,
+                "message_uuid": assistant_msg.uuid,
+                "content": default_reply,
                 "finish_reason": "stop",
                 "usage": {
                     "prompt_tokens": 0,
@@ -245,8 +242,8 @@ class ChatService:
                     "total_tokens": 0,
                     "latency_ms": 0
                 }
-            })
-            yield event.to_sse_format()
+            }
+            yield json.dumps(response_data, ensure_ascii=False)
     
     async def chat(
         self,
@@ -552,16 +549,13 @@ class ChatService:
                 yield await event_generator.yield_done()
             
             else:
-                # === 非流式直接返回完整响应 ===
-                event = StreamEvent.create_message_event(
-                    content=accumulated_content,
-                    conversation_id=conv_uuid,
-                    message_id=assistant_msg_uuid,
-                    role="assistant"
-                )
-                event.data.update({
-                    "conversation_id_int": conv_id,  # 兼容旧版
-                    "message_id_int": assistant_msg_id,  # 兼容旧版
+                # === 非流式直接返回JSON格式响应 ===
+                response_data = {
+                    "conversation_id": conv_id,
+                    "conversation_uuid": conv_uuid,
+                    "message_id": assistant_msg_id,
+                    "message_uuid": assistant_msg_uuid,
+                    "content": accumulated_content,
                     "finish_reason": finish_reason,
                     "usage": {
                         "prompt_tokens": prompt_tokens,
@@ -569,8 +563,8 @@ class ChatService:
                         "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
                         "latency_ms": latency
                     }
-                })
-                yield event.to_sse_format()
+                }
+                yield json.dumps(response_data, ensure_ascii=False)
         
         except Exception as e:
             # === 错误处理 ===
