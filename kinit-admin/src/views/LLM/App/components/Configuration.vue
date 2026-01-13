@@ -258,6 +258,8 @@ const handleSave = async () => {
   if (formConfig.max_tokens !== undefined) {
     config.max_tokens = formConfig.max_tokens
   }
+  // response_mode 始终保存，如果没有值则使用默认值 'json'
+  config.response_mode = formConfig.response_mode || 'json'
   if (formConfig.prompt_template_id !== undefined) {
     config.prompt_template_id = formConfig.prompt_template_id
     if (Object.keys(promptVariables.value).length > 0) {
@@ -358,6 +360,11 @@ watch(
         const res = await getAppApi(appDetail.id)
         if (res.code === 200 && res.data) {
           const config = res.data.config || {}
+          
+          // 如果 response_mode 不存在，设置默认值
+          if (!config.response_mode) {
+            config.response_mode = 'json'
+          }
 
           // 先设置配置相关字段
           setValues({
