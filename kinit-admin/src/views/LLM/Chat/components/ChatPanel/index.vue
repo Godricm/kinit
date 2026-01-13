@@ -621,7 +621,7 @@ const sendMessage = async () => {
                   throw new Error(data.data?.error || '未知错误')
                 }
               } catch (e) {
-                // 忽略JSON解析错误
+                console.error('[SSE] 解析错误:', e)
               }
             }
           }
