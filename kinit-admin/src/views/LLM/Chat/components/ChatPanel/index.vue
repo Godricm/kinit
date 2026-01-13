@@ -1,21 +1,5 @@
 <template>
   <div class="chat-panel">
-    <!-- 对话头部 -->
-    <div v-if="app" class="chat-header">
-      <div class="header-content">
-        <div class="app-badge">
-          <Icon :icon="app.icon || 'mdi:robot'" :size="20" />
-          <span class="app-name">{{ app.name }}</span>
-        </div>
-        <div class="header-actions">
-          <ElButton text size="small" @click="handleAppSettings">
-            <Icon icon="mdi:cog" :size="16" />
-            <span>设置</span>
-          </ElButton>
-        </div>
-      </div>
-    </div>
-
     <!-- 消息列表 -->
     <ElScrollbar ref="scrollContainer" class="message-list" @scroll="handleScroll">
       <div class="message-container">
@@ -709,56 +693,6 @@ watch(
   overflow: hidden;
   background: #f5f5f5;
   position: relative;
-
-  // 对话头部
-  .chat-header {
-    padding: 12px 24px;
-    background: var(--el-bg-color);
-    border-bottom: 1px solid var(--el-border-color-lighter);
-    z-index: 10;
-
-    .header-content {
-      max-width: 900px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .app-badge {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      background: var(--el-fill-color-light);
-      border-radius: 8px;
-      transition: all 0.2s ease;
-
-      &:hover {
-        background: var(--el-fill-color);
-      }
-
-      .app-name {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--el-text-color-primary);
-      }
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-
-      :deep(.el-button) {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        padding: 6px 12px;
-        font-size: 13px;
-      }
-    }
-  }
 
   .message-list {
     flex: 1;

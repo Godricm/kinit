@@ -4,19 +4,26 @@
     <div class="chat-app-header">
       <div class="header-left">
         <ElButton link @click="handleBack">
-          <Icon icon="mdi:arrow-left" :size="20" />
-          返回应用列表
+          <Icon icon="mdi:menu" :size="20" />
         </ElButton>
-        <ElDivider direction="vertical" />
-        <div v-if="currentApp" class="app-info">
-          <Icon :icon="currentApp.icon || 'mdi:robot'" :size="24" />
-          <span class="app-name">{{ currentApp.name }}</span>
+        <ElButton link @click="handleBack">
+          <Icon icon="mdi:chevron-left" :size="20" />
+        </ElButton>
+        <ElButton link @click="handleBack">
+          <Icon icon="mdi:chevron-right" :size="20" />
+        </ElButton>
+        <div v-if="currentConversationTitle" class="conversation-title">
+          {{ currentConversationTitle }}
         </div>
       </div>
       <div class="header-right">
-        <ElButton @click="handleAppSettings">
-          <Icon icon="mdi:cog" />
+        <ElButton text @click="handleAppSettings">
+          <Icon icon="mdi:cog" :size="18" />
           应用设置
+        </ElButton>
+        <ElButton text>
+          <Icon icon="mdi:cog" :size="18" />
+          设置
         </ElButton>
       </div>
     </div>
@@ -86,6 +93,15 @@ const conversations = ref<Conversation[]>([])
 const sidebarCollapsed = ref(false)
 const conversationsLoading = ref(false)
 const creatingConversation = ref(false)
+
+// 当前对话标题
+const currentConversationTitle = computed(() => {
+  if (!currentApp.value) return ''
+  if (!currentConversationId.value) return `${currentApp.value.name} - 对话`
+
+  const currentConv = conversations.value.find((conv) => conv.id === currentConversationId.value)
+  return currentConv?.title || `${currentApp.value.name} - 对话`
+})
 
 // 加载应用信息
 const loadApp = async () => {
@@ -235,7 +251,8 @@ watch(
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 20px;
+    padding: 0 20px;
+    height: 56px;
     border-bottom: 1px solid var(--el-border-color);
     background: var(--el-bg-color);
     z-index: 10;
@@ -243,25 +260,30 @@ watch(
     .header-left {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
 
-      .app-info {
-        display: flex;
-        align-items: center;
-        gap: 8px;
+      :deep(.el-button) {
+        padding: 8px;
+        min-height: auto;
+      }
 
-        .app-name {
-          font-size: 16px;
-          font-weight: 600;
-          color: var(--el-text-color-primary);
-        }
+      .conversation-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+        margin-left: 8px;
       }
     }
 
     .header-right {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
+
+      :deep(.el-button) {
+        padding: 8px 12px;
+        font-size: 14px;
+      }
     }
   }
 
