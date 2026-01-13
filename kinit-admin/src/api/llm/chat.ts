@@ -135,10 +135,25 @@ export interface SSEEvent {
 
 // ==================== API 接口 ====================
 
-// 发送聊天消息（非流式）
-export const chatApi = (data: ChatRequest): Promise<IResponse<ChatResponse>> => {
-  return request.post({ url: '/llm/chat', data: { ...data, stream: false } })
+// 发送聊天消息（JSON格式）
+export const chatJsonApi = (data: ChatRequest): Promise<IResponse<ChatResponse>> => {
+  return request.post({ url: '/llm/chat', data })
 }
+
+// 发送聊天消息（SSE流式）
+export const chatStreamApi = (data: ChatRequest): Promise<Response> => {
+  return fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/llm/chat/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+    },
+    body: JSON.stringify(data)
+  })
+}
+
+// 兼容旧版本（默认使用JSON）
+export const chatApi = chatJsonApi
 
 // 创建对话（v2.0 升级）
 export const createConversationApi = (data: {

@@ -23,6 +23,9 @@ class LLMAppConfig(BaseModel):
     prompt_content: str | None = Field(None, description="自定义Prompt内容（如果未选择模板，则可直接填写）")
     prompt_variables: dict[str, Any] | None = Field(None, description="Prompt变量值（用于渲染模板中的变量）")
     
+    # 响应模式配置
+    response_mode: str | None = Field("json", description="响应模式：json（JSON格式）或 sse（流式SSE格式）")
+    
     # RAG 配置
     dataset_ids: list[int] | None = Field(None, description="关联的知识库ID列表")
     rag_enabled: bool | None = Field(False, description="是否启用RAG检索")

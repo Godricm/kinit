@@ -30,7 +30,7 @@ async def sse_generator(chat_service: ChatService, request: schemas.ChatRequest,
     支持新的事件系统
     """
     try:
-        async for chunk in chat_service.chat(request, user_id):
+        async for chunk in chat_service.chat_stream(request, user_id):
             # v2.0: chunk 已经是 SSE 格式的字符串
             if isinstance(chunk, str):
                 yield chunk
@@ -47,57 +47,50 @@ async def sse_generator(chat_service: ChatService, request: schemas.ChatRequest,
         yield f"data: {error_data}\n\n"
 
 
-@app.post("/chat", summary="发送聊天消息（支持流式）")
+@app.post("/chat", summary="发送聊天消息（JSON格式）")
 async def chat(
         request: schemas.ChatRequest,
         auth: Auth = Depends(AllUserAuth())
 ):
     """
-    发送聊天消息（v2.0 升级版）
+    发送聊天消息（JSON格式响应）
     
-    支持流式和非流式响应
-    新增功能：
-    - UUID 支持
-    - 多种事件类型
-    - Token 和费用统计
-    - 性能追踪
+    返回完整的JSON响应，包含：
+    - conversation_id: 对话ID
+    - message_id: 消息ID
+    - content: AI回复内容
+    - usage: Token使用统计
     """
     chat_service = ChatService(auth.db)
+    result = await chat_service.chat_json(request, auth.user.id)
+    return SuccessResponse(result)
+
+
+@app.post("/chat/stream", summary="发送聊天消息（SSE流式）")
+async def chat_stream(
+        request: schemas.ChatRequest,
+        auth: Auth = Depends(AllUserAuth())
+):
+    """
+    发送聊天消息（SSE流式响应）
     
-    if request.stream:
-        # 流式响应（SSE）
-        return StreamingResponse(
-            sse_generator(chat_service, request, auth.user.id),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no"  # 禁用 Nginx 缓冲
-            }
-        )
-    else:
-        # 非流式响应：直接返回 JSON 数据
-        result_data = None
-        async for chunk in chat_service.chat(request, auth.user.id):
-            if chunk:
-                try:
-                    # chunk 是 JSON 格式字符串，直接解析
-                    result_data = json.loads(chunk)
-                except json.JSONDecodeError:
-                    # 如果不是 JSON，可能是 SSE 格式（兼容处理）
-                    data_match = re.search(r'data:\s*({.*?})\s*\n', chunk, re.DOTALL)
-                    if data_match:
-                        try:
-                            result_data = json.loads(data_match.group(1))
-                        except json.JSONDecodeError:
-                            pass
-        
-        # 如果没有解析到数据，返回错误
-        if not result_data:
-            raise CustomException("无法解析响应数据", code=status.HTTP_ERROR)
-        
-        # 直接返回解析后的数据
-        return SuccessResponse(result_data)
+    返回Server-Sent Events流，实时推送消息内容
+    支持多种事件类型：
+    - message: 消息内容增量
+    - message_end: 消息结束
+    - token_usage: Token使用统计
+    - done: 完成事件
+    """
+    chat_service = ChatService(auth.db)
+    return StreamingResponse(
+        sse_generator(chat_service, request, auth.user.id),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"  # 禁用 Nginx 缓冲
+        }
+    )
 
 
 @app.post("/messages/{message_id}/feedback", summary="添加消息反馈")

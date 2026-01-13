@@ -156,6 +156,77 @@ class ChatService:
             )
         )
     
+    async def _handle_no_provider_response_json(
+        self,
+        request: chat.ChatRequest,
+        user_id: int,
+        reason: str = "应用未配置模型提供商"
+    ) -> Dict:
+        """
+        处理没有提供商时的响应（JSON格式）
+        
+        :param request: 聊天请求
+        :param user_id: 用户ID
+        :param reason: 未配置的原因
+        :return: JSON格式的响应数据
+        """
+        # 创建或获取对话
+        conv = await self._get_or_create_conversation(
+            app_id=request.app_id,
+            conversation_id=request.conversation_id,
+            user_id=user_id,
+            message=request.message,
+            mode="chat",
+            model_provider="none",
+            model_id="none",
+            system_instruction=None
+        )
+        
+        # 保存用户消息
+        user_msg = await self._create_message(
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
+            role="user",
+            content=request.message,
+            model_provider="none",
+            model_id="none"
+        )
+        
+        # 创建助手消息（默认回复）
+        default_reply = f"抱歉，{reason}。请先在应用配置中选择模型提供商和模型。"
+        assistant_msg = await self._create_message(
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
+            role="assistant",
+            content=default_reply,
+            model_provider="none",
+            model_id="none"
+        )
+        
+        # 更新对话
+        await self._update_conversation_after_message(conv.id, assistant_msg.id)
+        
+        # 提交所有更改
+        await self.db.commit()
+        
+        # 返回JSON格式响应
+        return {
+            "conversation_id": conv.id,
+            "conversation_uuid": conv.uuid,
+            "message_id": assistant_msg.id,
+            "message_uuid": assistant_msg.uuid,
+            "content": default_reply,
+            "finish_reason": "stop",
+            "usage": {
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "latency_ms": 0
+            }
+        }
+    
     async def _handle_no_provider_response(
         self,
         request: chat.ChatRequest,
@@ -245,7 +316,271 @@ class ChatService:
             }
             yield json.dumps(response_data, ensure_ascii=False)
     
-    async def chat(
+    async def chat_json(
+        self,
+        request: chat.ChatRequest,
+        user_id: int,
+        provider_config: dict = None
+    ) -> Dict:
+        """
+        处理聊天请求（JSON格式响应）
+        
+        :param request: 聊天请求
+        :param user_id: 用户ID
+        :param provider_config: 提供商配置（用于覆盖）
+        :return: JSON格式的响应数据
+        """
+        start_time = datetime.now()
+        
+        # === 1. 获取应用信息 ===
+        app = await crud.AppDal(self.db).get_data(request.app_id)
+        if app.status != "published":
+            raise CustomException("应用未发布，无法使用", code=status.HTTP_ERROR)
+        
+        # === 2. 获取提供商信息 ===
+        provider_id = app.config.get("provider_id")
+        if not provider_id:
+            # 没有配置提供商，返回默认回复
+            return await self._handle_no_provider_response_json(request, user_id)
+        
+        provider = await crud.ProviderDal(self.db).get_data(provider_id)
+        if not provider.is_valid:
+            # 提供商无效，返回默认回复
+            return await self._handle_no_provider_response_json(request, user_id, reason="提供商无效，请检查配置")
+        
+        # 立即获取 provider 的所有需要属性，避免后续事务关闭后访问
+        provider_type = provider.type
+        provider_config_encrypted = provider.config_encrypted
+        
+        # 立即获取 app 的所有配置，避免后续事务关闭后访问
+        app_config = app.config or {}
+        model_id = app_config.get("model_id", "gpt-3.5-turbo")
+        temperature = app_config.get("temperature", 0.7)
+        max_tokens = app_config.get("max_tokens")
+        dataset_ids = app_config.get("dataset_ids", [])
+        rag_top_k = app_config.get("rag_top_k", 4)
+        rag_score_threshold = app_config.get("rag_score_threshold", 0.7)
+        
+        # === 3. 创建或获取对话 ===
+        system_prompt = request.system_prompt or app_config.get("system_prompt")
+        
+        conv = await self._get_or_create_conversation(
+            app_id=request.app_id,
+            conversation_id=request.conversation_id,
+            user_id=user_id,
+            message=request.message,
+            mode="chat",
+            model_provider=provider_type,
+            model_id=model_id,
+            system_instruction=system_prompt
+        )
+        
+        # === 4. 保存用户消息 ===
+        user_msg = await self._create_message(
+            conversation_id=conv.id,
+            conversation_uuid=conv.uuid,
+            from_source=conv.from_source,
+            role="user",
+            content=request.message,
+            model_provider=provider_type,
+            model_id=model_id
+        )
+        
+        # 在 commit 之前获取需要的 ID，避免事务关闭后访问
+        conv_id = conv.id
+        conv_uuid = conv.uuid
+        conv_from_source = conv.from_source
+        
+        # === 5. RAG 检索（如果应用配置了知识库）===
+        rag_context = ""
+        
+        if dataset_ids:
+            try:
+                from apps.rag.services.retrieval_service import RetrievalService
+                from application import settings
+                
+                retrieval_service = RetrievalService(self.db)
+                rag_results = await retrieval_service.retrieve(
+                    dataset_ids=dataset_ids,
+                    query=request.message,
+                    top_k=rag_top_k,
+                    score_threshold=rag_score_threshold,
+                    embedding_provider=getattr(settings, 'EMBEDDING_PROVIDER', 'openai'),
+                    embedding_api_key=getattr(settings, 'OPENAI_API_KEY', None),
+                    embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
+                    qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
+                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
+                )
+                
+                if rag_results:
+                    rag_context = retrieval_service.format_retrieval_context(rag_results)
+                    logger.info(f"RAG检索成功，找到 {len(rag_results)} 条相关文档")
+            except Exception as e:
+                logger.error(f"RAG检索失败: {str(e)}")
+                # RAG失败不影响对话流程，继续执行
+        
+        # === 6. 获取历史消息 ===
+        history_result = await self.db.execute(
+            select(models.Message)
+            .where(models.Message.conversation_id == conv_id)
+            .order_by(models.Message.create_datetime)
+            .limit(20)  # 保留最近20条消息
+        )
+        history_messages = history_result.scalars().all()
+        
+        # === 7. 构建消息列表 ===
+        messages: List[LLMMessage] = []
+        
+        # 添加系统提示词
+        if system_prompt:
+            if rag_context:
+                enhanced_system_prompt = f"""{system_prompt}
+
+## 知识库参考信息
+
+以下是从知识库中检索到的相关信息，请基于这些信息回答用户问题。如果参考信息与用户问题相关，请优先使用参考信息；如果不相关，则使用你的通用知识回答。
+
+{rag_context}
+
+---
+
+请根据以上参考信息，结合用户的问题进行回答。"""
+                messages.append(LLMMessage(role="system", content=enhanced_system_prompt))
+            else:
+                messages.append(LLMMessage(role="system", content=system_prompt))
+        elif rag_context:
+            rag_system_prompt = f"""请基于以下从知识库中检索到的信息回答用户问题：
+
+{rag_context}
+
+---
+
+请根据以上参考信息，结合用户的问题进行回答。"""
+            messages.append(LLMMessage(role="system", content=rag_system_prompt))
+        
+        # 添加历史消息
+        for msg in history_messages[:-1]:
+            messages.append(LLMMessage(role=msg.role, content=msg.content))
+        
+        # 添加当前用户消息
+        messages.append(LLMMessage(role="user", content=request.message))
+        
+        # === 8. 创建助手消息（占位） ===
+        assistant_msg = await self._create_message(
+            conversation_id=conv_id,
+            conversation_uuid=conv_uuid,
+            from_source=conv_from_source,
+            role="assistant",
+            content="",  # 初始为空
+            model_provider=provider_type,
+            model_id=model_id
+        )
+        
+        assistant_msg_id = assistant_msg.id
+        assistant_msg_uuid = assistant_msg.uuid
+        
+        # === 9. 调用 LLM（非流式） ===
+        client = self._get_llm_client(provider_type, provider_config_encrypted, provider_config or {})
+        accumulated_content = ""
+        finish_reason = None
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
+        
+        try:
+            async for chunk in client.chat_completion(
+                messages=messages,
+                model=model_id,
+                temperature=request.temperature or temperature,
+                max_tokens=request.max_tokens or max_tokens,
+                stream=False  # JSON模式始终非流式
+            ):
+                # 非流式响应
+                if provider_type == "openai":
+                    choices = chunk.get("choices", [])
+                    if choices:
+                        accumulated_content = choices[0].get("message", {}).get("content", "")
+                        finish_reason = choices[0].get("finish_reason")
+                        if "usage" in chunk:
+                            usage = chunk["usage"]
+                            prompt_tokens = usage.get("prompt_tokens", 0)
+                            completion_tokens = usage.get("completion_tokens", 0)
+                            total_tokens = usage.get("total_tokens", 0)
+                
+                elif provider_type == "anthropic":
+                    content_blocks = chunk.get("content", [])
+                    if content_blocks:
+                        accumulated_content = "".join([
+                            block.get("text", "") for block in content_blocks
+                            if block.get("type") == "text"
+                        ])
+                    finish_reason = chunk.get("stop_reason", "stop")
+                    if "usage" in chunk:
+                        usage = chunk["usage"]
+                        prompt_tokens = usage.get("input_tokens", 0)
+                        completion_tokens = usage.get("output_tokens", 0)
+                        total_tokens = prompt_tokens + completion_tokens
+                
+                break  # 非流式只返回一次
+            
+            # === 10. 计算性能指标 ===
+            end_time = datetime.now()
+            latency = (end_time - start_time).total_seconds() * 1000  # 转换为毫秒
+            
+            # === 11. 更新助手消息 ===
+            await self.db.execute(
+                update(models.Message)
+                .where(models.Message.id == assistant_msg_id)
+                .values(
+                    content=accumulated_content,
+                    message_tokens=prompt_tokens,
+                    answer_tokens=completion_tokens,
+                    provider_response_latency=latency,
+                    status="normal"
+                )
+            )
+            
+            # === 12. 更新对话 ===
+            await self._update_conversation_after_message(conv_id, assistant_msg_id)
+            
+            # 提交所有数据库操作
+            await self.db.commit()
+            
+            # === 13. 返回JSON格式响应 ===
+            return {
+                "conversation_id": conv_id,
+                "conversation_uuid": conv_uuid,
+                "message_id": assistant_msg_id,
+                "message_uuid": assistant_msg_uuid,
+                "content": accumulated_content,
+                "finish_reason": finish_reason,
+                "usage": {
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
+                    "latency_ms": latency
+                }
+            }
+        
+        except Exception as e:
+            # === 错误处理 ===
+            try:
+                await self.db.execute(
+                    update(models.Message)
+                    .where(models.Message.id == assistant_msg_id)
+                    .values(
+                        status="error",
+                        error=str(e)
+                    )
+                )
+                await self.db.commit()
+            except Exception as db_error:
+                logger.error(f"更新消息错误状态失败: {db_error}")
+                await self.db.rollback()
+            
+            raise CustomException(f"LLM调用失败: {str(e)}", code=status.HTTP_ERROR)
+    
+    async def chat_stream(
         self,
         request: chat.ChatRequest,
         user_id: int,
@@ -415,8 +750,8 @@ class ChatService:
         assistant_msg_id = assistant_msg.id
         assistant_msg_uuid = assistant_msg.uuid
         
-        # 现在一次性 commit 所有数据库操作
-        await self.db.commit()
+        # 先不commit，等LLM调用完成后再commit
+        # 这样可以避免事务关闭的问题
         
         # === 9. 初始化事件生成器 ===
         event_generator = StreamEventGenerator(
@@ -433,76 +768,47 @@ class ChatService:
         total_tokens = 0
         
         try:
+            # 流式响应始终使用 stream=True
             async for chunk in client.chat_completion(
                 messages=messages,
                 model=model_id,
                 temperature=request.temperature or temperature,
                 max_tokens=request.max_tokens or max_tokens,
-                stream=request.stream
+                stream=True  # 流式接口始终使用流式
             ):
-                if request.stream:
-                    # === 流式响应 ===
-                    delta_content = ""
-                    
-                    if provider_type == "openai":
-                        choices = chunk.get("choices", [])
-                        if choices:
-                            delta = choices[0].get("delta", {})
-                            delta_content = delta.get("content", "")
-                            finish_reason = choices[0].get("finish_reason")
-                            
-                            # 提取 token 使用量
-                            if "usage" in chunk:
-                                usage = chunk["usage"]
-                                prompt_tokens = usage.get("prompt_tokens", 0)
-                                completion_tokens = usage.get("completion_tokens", 0)
-                                total_tokens = usage.get("total_tokens", 0)
-                    
-                    elif provider_type == "anthropic":
-                        if chunk.get("type") == "content_block_delta":
-                            delta_content = chunk.get("delta", {}).get("text", "")
-                        elif chunk.get("type") == "message_stop":
-                            finish_reason = "stop"
-                        elif chunk.get("type") == "message_delta":
-                            if "usage" in chunk:
-                                completion_tokens = chunk["usage"].get("output_tokens", 0)
-                        elif chunk.get("type") == "message_start":
-                            if "message" in chunk and "usage" in chunk["message"]:
-                                prompt_tokens = chunk["message"]["usage"].get("input_tokens", 0)
-                    
-                        # 发送消息增量事件
-                    if delta_content:
-                        accumulated_content += delta_content
-                        yield await event_generator.yield_message(delta_content)
+                # === 流式响应 ===
+                delta_content = ""
                 
-                else:
-                    # === 非流式响应 ===
-                    if provider_type == "openai":
-                        choices = chunk.get("choices", [])
-                        if choices:
-                            accumulated_content = choices[0].get("message", {}).get("content", "")
-                            finish_reason = choices[0].get("finish_reason")
-                            if "usage" in chunk:
-                                usage = chunk["usage"]
-                                prompt_tokens = usage.get("prompt_tokens", 0)
-                                completion_tokens = usage.get("completion_tokens", 0)
-                                total_tokens = usage.get("total_tokens", 0)
-                    
-                    elif provider_type == "anthropic":
-                        content_blocks = chunk.get("content", [])
-                        if content_blocks:
-                            accumulated_content = "".join([
-                                block.get("text", "") for block in content_blocks
-                                if block.get("type") == "text"
-                            ])
-                        finish_reason = chunk.get("stop_reason", "stop")
+                if provider_type == "openai":
+                    choices = chunk.get("choices", [])
+                    if choices:
+                        delta = choices[0].get("delta", {})
+                        delta_content = delta.get("content", "")
+                        finish_reason = choices[0].get("finish_reason")
+                        
+                        # 提取 token 使用量
                         if "usage" in chunk:
                             usage = chunk["usage"]
-                            prompt_tokens = usage.get("input_tokens", 0)
-                            completion_tokens = usage.get("output_tokens", 0)
-                            total_tokens = prompt_tokens + completion_tokens
-                    
-                    break  # 非流式只返回一次
+                            prompt_tokens = usage.get("prompt_tokens", 0)
+                            completion_tokens = usage.get("completion_tokens", 0)
+                            total_tokens = usage.get("total_tokens", 0)
+                
+                elif provider_type == "anthropic":
+                    if chunk.get("type") == "content_block_delta":
+                        delta_content = chunk.get("delta", {}).get("text", "")
+                    elif chunk.get("type") == "message_stop":
+                        finish_reason = "stop"
+                    elif chunk.get("type") == "message_delta":
+                        if "usage" in chunk:
+                            completion_tokens = chunk["usage"].get("output_tokens", 0)
+                    elif chunk.get("type") == "message_start":
+                        if "message" in chunk and "usage" in chunk["message"]:
+                            prompt_tokens = chunk["message"]["usage"].get("input_tokens", 0)
+                
+                # 发送消息增量事件
+                if delta_content:
+                    accumulated_content += delta_content
+                    yield await event_generator.yield_message(delta_content)
         
             # === 10. 计算性能指标 ===
             end_time = datetime.now()
@@ -524,47 +830,28 @@ class ChatService:
             # === 12. 更新对话 ===
             await self._update_conversation_after_message(conv_id, assistant_msg_id)
             
-            # 提交消息更新
+            # 现在一次性 commit 所有数据库操作
             await self.db.commit()
             
-            if request.stream:
-                # === 发送 Token 使用统计 ===
-                yield await event_generator.yield_token_usage(
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    total_tokens=total_tokens if total_tokens else prompt_tokens + completion_tokens
-                )
-                
-                # === 发送消息结束事件 ===
-                yield await event_generator.yield_message_end(
-                    usage={
-                        "prompt_tokens": prompt_tokens,
-                        "completion_tokens": completion_tokens,
-                        "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
-                        "latency_ms": latency
-                    }
-                )
-                
-                # === 发送完成事件 ===
-                yield await event_generator.yield_done()
+            # === 发送 Token 使用统计 ===
+            yield await event_generator.yield_token_usage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens if total_tokens else prompt_tokens + completion_tokens
+            )
             
-            else:
-                # === 非流式直接返回JSON格式响应 ===
-                response_data = {
-                    "conversation_id": conv_id,
-                    "conversation_uuid": conv_uuid,
-                    "message_id": assistant_msg_id,
-                    "message_uuid": assistant_msg_uuid,
-                    "content": accumulated_content,
-                    "finish_reason": finish_reason,
-                    "usage": {
-                        "prompt_tokens": prompt_tokens,
-                        "completion_tokens": completion_tokens,
-                        "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
-                        "latency_ms": latency
-                    }
+            # === 发送消息结束事件 ===
+            yield await event_generator.yield_message_end(
+                usage={
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
+                    "latency_ms": latency
                 }
-                yield json.dumps(response_data, ensure_ascii=False)
+            )
+            
+            # === 发送完成事件 ===
+            yield await event_generator.yield_done()
         
         except Exception as e:
             # === 错误处理 ===

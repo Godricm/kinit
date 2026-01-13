@@ -208,7 +208,8 @@ import { ElMessage, ElMessageBox, ElScrollbar, ElInput, ElButton } from 'element
 import { Icon } from '@/components/Icon'
 import { useTagsViewStoreWithOut } from '@/store/modules/tagsView'
 import {
-  chatApi,
+  chatJsonApi,
+  chatStreamApi,
   getConversationApi,
   updateMessageApi,
   deleteMessageApi,
@@ -557,28 +558,99 @@ const sendMessage = async () => {
   isStreaming.value = true
 
   try {
-    const res = await chatApi({
-      conversation_id: Number(props.conversationId),
-      app_id: props.appId,
-      message: messageText,
-      stream: false
-    })
+    // 根据应用的响应模式配置选择接口
+    const responseMode = props.app?.config?.response_mode || 'json'
 
-    if (res.code === 200 && res.data) {
-      // 添加 AI 回复
+    if (responseMode === 'sse') {
+      // SSE流式响应
+      const response = await chatStreamApi({
+        conversation_id: Number(props.conversationId),
+        app_id: props.appId,
+        message: messageText
+      })
+
+      if (!response.ok) {
+        throw new Error('请求失败')
+      }
+
+      // 创建助手消息占位
       const assistantMessage: ChatMessage = {
-        id: res.data.message_id,
         role: 'assistant',
-        content: res.data.content || '抱歉，没有收到回复',
+        content: '',
         create_datetime: new Date().toISOString(),
         status: 'normal'
       }
       messages.value.push(assistantMessage)
-      // 收到回复时强制滚动到底部
-      userScrolledUp.value = false
-      scrollToBottom(true)
+      const assistantIndex = messages.value.length - 1
+
+      // 读取SSE流
+      const reader = response.body?.getReader()
+      const decoder = new TextDecoder()
+
+      if (reader) {
+        let buffer = ''
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n\n')
+          buffer = lines.pop() || ''
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6))
+                if (data.event === 'message' && data.data?.content) {
+                  // 累积消息内容
+                  messages.value[assistantIndex].content += data.data.content
+                  userScrolledUp.value = false
+                  scrollToBottom()
+                } else if (data.event === 'message_end') {
+                  // 消息结束，更新完整信息
+                  if (data.data?.message_id) {
+                    messages.value[assistantIndex].id = data.data.message_id
+                  }
+                  if (data.data?.message_uuid) {
+                    messages.value[assistantIndex].uuid = data.data.message_uuid
+                  }
+                } else if (data.event === 'done') {
+                  // 完成
+                  isStreaming.value = false
+                } else if (data.event === 'error') {
+                  throw new Error(data.data?.error || '未知错误')
+                }
+              } catch (e) {
+                // 忽略JSON解析错误
+              }
+            }
+          }
+        }
+      }
     } else {
-      throw new Error(res.message || '发送失败')
+      // JSON格式响应
+      const res = await chatJsonApi({
+        conversation_id: Number(props.conversationId),
+        app_id: props.appId,
+        message: messageText
+      })
+
+      if (res.code === 200 && res.data) {
+        // 添加 AI 回复
+        const assistantMessage: ChatMessage = {
+          id: res.data.message_id,
+          role: 'assistant',
+          content: res.data.content || '抱歉，没有收到回复',
+          create_datetime: new Date().toISOString(),
+          status: 'normal'
+        }
+        messages.value.push(assistantMessage)
+        // 收到回复时强制滚动到底部
+        userScrolledUp.value = false
+        scrollToBottom(true)
+      } else {
+        throw new Error(res.message || '发送失败')
+      }
     }
   } catch (error: any) {
     console.error('发送消息失败:', error)
