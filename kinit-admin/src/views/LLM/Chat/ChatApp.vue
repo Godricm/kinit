@@ -3,15 +3,6 @@
     <!-- 应用头部 -->
     <div class="chat-app-header">
       <div class="header-left">
-        <ElButton link @click="handleBack">
-          <Icon icon="mdi:menu" :size="20" />
-        </ElButton>
-        <ElButton link @click="handleBack">
-          <Icon icon="mdi:chevron-left" :size="20" />
-        </ElButton>
-        <ElButton link @click="handleBack">
-          <Icon icon="mdi:chevron-right" :size="20" />
-        </ElButton>
         <div v-if="currentConversationTitle" class="conversation-title">
           {{ currentConversationTitle }}
         </div>
