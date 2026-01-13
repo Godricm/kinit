@@ -487,6 +487,8 @@ class ChatService:
         completion_tokens = 0
         total_tokens = 0
         
+        print(f"[DEBUG] 开始调用LLM: provider_type={provider_type}, model_id={model_id}")
+        
         try:
             async for chunk in client.chat_completion(
                 messages=messages,
@@ -495,8 +497,13 @@ class ChatService:
                 max_tokens=request.max_tokens or max_tokens,
                 stream=False  # JSON模式始终非流式
             ):
-                # 非流式响应
-                if provider_type == "openai":
+                print(f"[DEBUG] 收到chunk: {chunk}")
+                logger.info(f"[chat_json] 收到chunk: {chunk}")
+                
+                # 非流式响应处理
+                # Ollama使用OpenAI兼容格式，所以统一使用choices处理
+                if "choices" in chunk:
+                    # OpenAI / Ollama / 其他兼容OpenAI格式的provider
                     choices = chunk.get("choices", [])
                     if choices:
                         accumulated_content = choices[0].get("message", {}).get("content", "")
@@ -508,6 +515,7 @@ class ChatService:
                             total_tokens = usage.get("total_tokens", 0)
                 
                 elif provider_type == "anthropic":
+                    # Anthropic专用格式
                     content_blocks = chunk.get("content", [])
                     if content_blocks:
                         accumulated_content = "".join([
@@ -521,7 +529,20 @@ class ChatService:
                         completion_tokens = usage.get("output_tokens", 0)
                         total_tokens = prompt_tokens + completion_tokens
                 
+                else:
+                    # 其他provider的通用处理（直接content字段）
+                    print(f"[DEBUG] 使用通用处理器: provider={provider_type}")
+                    logger.info(f"[chat_json] 使用通用处理器: provider={provider_type}")
+                    if "content" in chunk:
+                        accumulated_content = chunk.get("content", "")
+                    elif "message" in chunk and isinstance(chunk["message"], dict):
+                        accumulated_content = chunk["message"].get("content", "")
+                    finish_reason = chunk.get("finish_reason", "stop")
+                
                 break  # 非流式只返回一次
+            
+            print(f"[DEBUG] LLM调用完成: accumulated_content长度={len(accumulated_content)}")
+            logger.info(f"[chat_json] accumulated_content={accumulated_content}, finish_reason={finish_reason}")
             
             # === 10. 计算性能指标 ===
             end_time = datetime.now()
@@ -547,7 +568,7 @@ class ChatService:
             await self.db.commit()
             
             # === 13. 返回JSON格式响应 ===
-            return {
+            response_data = {
                 "conversation_id": conv_id,
                 "conversation_uuid": conv_uuid,
                 "message_id": assistant_msg_id,
@@ -561,6 +582,8 @@ class ChatService:
                     "latency_ms": latency
                 }
             }
+            print(f"[DEBUG] chat_json 返回数据: content_length={len(accumulated_content)}, content={accumulated_content[:100] if accumulated_content else 'EMPTY'}")
+            return response_data
         
         except Exception as e:
             # === 错误处理 ===
