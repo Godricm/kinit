@@ -91,12 +91,11 @@ const loadCascaderData = async () => {
         const timeoutPromise = new Promise((_, reject) =>
           setTimeout(() => reject(new Error('Timeout')), 5000)
         )
-        
-        const modelRes = await Promise.race([
+
+        const modelRes = (await Promise.race([
           getProviderModelListApi(provider.id),
           timeoutPromise
-        ]) as any
-        
+        ])) as any
         const models = modelRes.code === 200 && modelRes.data ? modelRes.data : []
 
         return {
@@ -378,7 +377,7 @@ watch(
 
       // 直接使用传入的 appDetail.config，不需要再次调用 API
       const config = appDetail.config || {}
-      
+
       // 如果 response_mode 不存在，设置默认值
       if (!config.response_mode) {
         config.response_mode = 'json'
