@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import { useAuthStoreWithOut } from '@/store/modules/auth'
 
 // ==================== v2.0 新增类型定义 ====================
 
@@ -142,11 +143,14 @@ export const chatJsonApi = (data: ChatRequest): Promise<IResponse<ChatResponse>>
 
 // 发送聊天消息（SSE流式）
 export const chatStreamApi = (data: ChatRequest): Promise<Response> => {
+  const authStore = useAuthStoreWithOut()
+  const token = authStore.getToken
+  
   return fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/llm/chat/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+      Authorization: token
     },
     body: JSON.stringify(data)
   })
