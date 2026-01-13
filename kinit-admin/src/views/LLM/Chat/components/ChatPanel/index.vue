@@ -560,14 +560,17 @@ const sendMessage = async () => {
   try {
     // 根据应用的响应模式配置选择接口
     const responseMode = props.app?.config?.response_mode || 'json'
+    console.log('[Chat] 响应模式:', responseMode, '应用配置:', props.app?.config)
 
     if (responseMode === 'sse') {
       // SSE流式响应
+      console.log('[Chat] 使用SSE模式发送消息')
       const response = await chatStreamApi({
         conversation_id: Number(props.conversationId),
         app_id: props.appId,
         message: messageText
       })
+      console.log('[Chat] SSE响应状态:', response.status, response.ok)
 
       if (!response.ok) {
         throw new Error('请求失败')
@@ -583,49 +586,91 @@ const sendMessage = async () => {
       messages.value.push(assistantMessage)
       const assistantIndex = messages.value.length - 1
 
-      // 读取SSE流
+      // 读取SSE流 - 标准SSE解析方式
       const reader = response.body?.getReader()
       const decoder = new TextDecoder()
 
-      if (reader) {
-        let buffer = ''
+      if (!reader) {
+        throw new Error('无法创建流读取器')
+      }
+
+      let buffer = ''
+
+      try {
         while (true) {
           const { done, value } = await reader.read()
-          if (done) break
 
-          buffer += decoder.decode(value, { stream: true })
-          const lines = buffer.split('\n\n')
-          buffer = lines.pop() || ''
-
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6))
-                if (data.event === 'message' && data.data?.content) {
-                  // 累积消息内容
-                  messages.value[assistantIndex].content += data.data.content
-                  userScrolledUp.value = false
-                  scrollToBottom()
-                } else if (data.event === 'message_end') {
-                  // 消息结束，更新完整信息
-                  if (data.data?.message_id) {
-                    messages.value[assistantIndex].id = data.data.message_id
+          if (done) {
+            // 处理剩余的buffer
+            if (buffer.trim()) {
+              const events = buffer.split('\n\n')
+              for (const event of events) {
+                if (!event.trim()) continue
+                const lines = event.split('\n')
+                for (const line of lines) {
+                  if (line.startsWith('data: ')) {
+                    try {
+                      const data = JSON.parse(line.slice(6).trim())
+                      if (data.event === 'message' && data.data?.content) {
+                        messages.value[assistantIndex].content += data.data.content
+                      }
+                    } catch (e) {
+                      // 忽略
+                    }
                   }
-                  if (data.data?.message_uuid) {
-                    messages.value[assistantIndex].uuid = data.data.message_uuid
-                  }
-                } else if (data.event === 'done') {
-                  // 完成
-                  isStreaming.value = false
-                } else if (data.event === 'error') {
-                  throw new Error(data.data?.error || '未知错误')
                 }
-              } catch (e) {
-                console.error('[SSE] 解析错误:', e)
+              }
+            }
+            break
+          }
+
+          // 解码并累积到buffer
+          buffer += decoder.decode(value, { stream: true })
+
+          // SSE事件以\n\n分隔，处理完整的事件
+          let eventEnd
+          while ((eventEnd = buffer.indexOf('\n\n')) >= 0) {
+            const eventText = buffer.substring(0, eventEnd)
+            buffer = buffer.substring(eventEnd + 2)
+
+            if (!eventText.trim()) continue
+
+            // 解析事件：查找data:行
+            const lines = eventText.split('\n')
+            for (const line of lines) {
+              if (line.startsWith('data: ')) {
+                try {
+                  const jsonStr = line.slice(6).trim()
+                  if (!jsonStr) continue
+
+                  const data = JSON.parse(jsonStr)
+
+                  if (data.event === 'message' && data.data?.content) {
+                    // 立即更新内容
+                    messages.value[assistantIndex].content += data.data.content
+                    // 触发滚动
+                    nextTick(() => scrollToBottom())
+                  } else if (data.event === 'message_end') {
+                    if (data.message_id) {
+                      messages.value[assistantIndex].uuid = data.message_id
+                    }
+                  } else if (data.event === 'done') {
+                    // 完成
+                  } else if (data.event === 'error') {
+                    throw new Error(data.data?.error || '未知错误')
+                  }
+                } catch (e) {
+                  if (!(e instanceof SyntaxError)) {
+                    console.error('[SSE] 处理错误:', e)
+                  }
+                }
               }
             }
           }
         }
+      } finally {
+        isStreaming.value = false
+        reader.releaseLock()
       }
     } else {
       // JSON格式响应
