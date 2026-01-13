@@ -376,39 +376,33 @@ watch(
         console.error('加载级联数据失败:', error)
       })
 
-      try {
-        const res = await getAppApi(appDetail.id)
-        if (res.code === 200 && res.data) {
-          const config = res.data.config || {}
-          
-          // 如果 response_mode 不存在，设置默认值
-          if (!config.response_mode) {
-            config.response_mode = 'json'
-          }
+      // 直接使用传入的 appDetail.config，不需要再次调用 API
+      const config = appDetail.config || {}
+      
+      // 如果 response_mode 不存在，设置默认值
+      if (!config.response_mode) {
+        config.response_mode = 'json'
+      }
 
-          // 先设置配置相关字段
-          setValues({
-            config: config
-          })
+      // 先设置配置相关字段
+      setValues({
+        config: config
+      })
 
-          // 等待级联数据加载完成后再设置级联选择器的值
-          await nextTick()
-          if (config.provider_id && config.model_id) {
-            const cascaderVal: [number, string] = [config.provider_id, config.model_id]
-            cascaderValue.value = cascaderVal
-            await setValue('config.model_cascader', cascaderVal)
-          }
+      // 等待级联数据加载完成后再设置级联选择器的值
+      await nextTick()
+      if (config.provider_id && config.model_id) {
+        const cascaderVal: [number, string] = [config.provider_id, config.model_id]
+        cascaderValue.value = cascaderVal
+        await setValue('config.model_cascader', cascaderVal)
+      }
 
-          // 如果已有 prompt_template_id，加载模板详情
-          if (config.prompt_template_id) {
-            await handlePromptTemplateChange(config.prompt_template_id)
-            if (config.prompt_variables) {
-              promptVariables.value = { ...config.prompt_variables }
-            }
-          }
+      // 如果已有 prompt_template_id，加载模板详情
+      if (config.prompt_template_id) {
+        await handlePromptTemplateChange(config.prompt_template_id)
+        if (config.prompt_variables) {
+          promptVariables.value = { ...config.prompt_variables }
         }
-      } catch (error) {
-        console.error('获取应用配置失败:', error)
       }
     }
   },
