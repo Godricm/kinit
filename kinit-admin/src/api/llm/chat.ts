@@ -142,7 +142,7 @@ export const chatJsonApi = (data: ChatRequest): Promise<IResponse<ChatResponse>>
 
 // 发送聊天消息（SSE流式）
 export const chatStreamApi = (data: ChatRequest): Promise<Response> => {
-  return fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/llm/chat/stream`, {
+  return fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/llm/chat/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
