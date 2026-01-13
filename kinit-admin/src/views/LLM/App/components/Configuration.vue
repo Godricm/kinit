@@ -84,10 +84,19 @@ const loadCascaderData = async () => {
       }>
     }> = []
 
-    // 并行加载所有Provider的模型列表
+    // 并行加载所有Provider的模型列表，添加超时处理
     const modelPromises = providers.map(async (provider: any) => {
       try {
-        const modelRes = await getProviderModelListApi(provider.id)
+        // 添加超时处理，每个Provider最多等待5秒
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Timeout')), 5000)
+        )
+        
+        const modelRes = await Promise.race([
+          getProviderModelListApi(provider.id),
+          timeoutPromise
+        ]) as any
+        
         const models = modelRes.code === 200 && modelRes.data ? modelRes.data : []
 
         return {
@@ -106,22 +115,28 @@ const loadCascaderData = async () => {
       }
     })
 
-    const results = await Promise.all(modelPromises)
+    // 使用 Promise.allSettled 而不是 Promise.all，这样即使某些请求失败也不会阻塞
+    const results = await Promise.allSettled(modelPromises)
 
     // 构建级联数据结构
-    results.forEach(({ provider, models }) => {
-      if (models.length > 0) {
-        cascaderData.push({
-          label: `${provider.name} (${provider.type})`,
-          value: provider.id,
-          children: models
-        })
+    results.forEach((result) => {
+      if (result.status === 'fulfilled') {
+        const { provider, models } = result.value
+        if (models.length > 0) {
+          cascaderData.push({
+            label: `${provider.name} (${provider.type})`,
+            value: provider.id,
+            children: models
+          })
+        }
       }
     })
 
     cascaderOptions.value = cascaderData
   } catch (error) {
     console.error('加载级联选择器数据失败:', error)
+    // 即使失败也设置空数组，避免页面卡住
+    cascaderOptions.value = []
   }
 }
 
@@ -353,8 +368,13 @@ watch(
   () => props.appDetail,
   async (appDetail) => {
     if (appDetail && appDetail.id) {
-      // 先加载所有数据（包括级联数据）
-      await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData()])
+      // 先加载基础数据（不阻塞）
+      loadProviders()
+      loadPromptTemplates()
+      // 级联数据在后台加载，不阻塞页面
+      loadCascaderData().catch((error) => {
+        console.error('加载级联数据失败:', error)
+      })
 
       try {
         const res = await getAppApi(appDetail.id)
@@ -393,8 +413,7 @@ watch(
     }
   },
   {
-    immediate: true,
-    deep: true
+    immediate: true
   }
 )
 
