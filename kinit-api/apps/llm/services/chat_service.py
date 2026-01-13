@@ -799,10 +799,13 @@ class ChatService:
                 max_tokens=request.max_tokens or max_tokens,
                 stream=True  # 流式接口始终使用流式
             ):
-                # === 流式响应 ===
+                # === 流式响应解析 ===
+                from core.model_runtime.client_factory import LLMClientFactory
+                
                 delta_content = ""
                 
-                if provider_type == "openai":
+                # OpenAI兼容格式（包括：OpenAI, Qwen, GLM, Moonshot, Yi, DeepSeek, Mistral, Ollama）
+                if provider_type in LLMClientFactory.OPENAI_COMPATIBLE_PROVIDERS:
                     choices = chunk.get("choices", [])
                     if choices:
                         delta = choices[0].get("delta", {})
@@ -816,6 +819,7 @@ class ChatService:
                             completion_tokens = usage.get("completion_tokens", 0)
                             total_tokens = usage.get("total_tokens", 0)
                 
+                # Anthropic专用格式
                 elif provider_type == "anthropic":
                     if chunk.get("type") == "content_block_delta":
                         delta_content = chunk.get("delta", {}).get("text", "")
@@ -827,6 +831,14 @@ class ChatService:
                     elif chunk.get("type") == "message_start":
                         if "message" in chunk and "usage" in chunk["message"]:
                             prompt_tokens = chunk["message"]["usage"].get("input_tokens", 0)
+                
+                # 未知provider的回退逻辑
+                else:
+                    logger.warning(f"未知的provider类型: {provider_type}，尝试使用通用解析")
+                    if "choices" in chunk:
+                        choices = chunk.get("choices", [])
+                        if choices and "delta" in choices[0]:
+                            delta_content = choices[0]["delta"].get("content", "")
                 
                 # 发送消息增量事件
                 if delta_content:

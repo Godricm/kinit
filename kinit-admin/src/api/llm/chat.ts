@@ -145,7 +145,7 @@ export const chatJsonApi = (data: ChatRequest): Promise<IResponse<ChatResponse>>
 export const chatStreamApi = (data: ChatRequest): Promise<Response> => {
   const authStore = useAuthStoreWithOut()
   const token = authStore.getToken
-  
+
   return fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/llm/chat/stream`, {
     method: 'POST',
     headers: {
