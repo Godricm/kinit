@@ -11,6 +11,14 @@ from core.model_runtime.client import LLMClient
 from core.model_runtime.openai_client import OpenAIClient
 from core.model_runtime.anthropic_client import AnthropicClient
 
+# LangChain 集成（可选，作为全局开关）
+USE_LANGCHAIN = False  # 设置为 True 启用 LangChain
+try:
+    if USE_LANGCHAIN:
+        from core.model_runtime_langchain import LangChainAdapter
+except ImportError:
+    USE_LANGCHAIN = False
+
 
 class ProviderType:
     """提供商类型常量"""
@@ -121,6 +129,17 @@ class LLMClientFactory:
         # 如果未提供base_url，使用默认值
         if base_url is None:
             base_url = cls.DEFAULT_BASE_URLS.get(provider_type)
+        
+        # ===== LangChain 集成点（全局开关） =====
+        if USE_LANGCHAIN:
+            # 使用 LangChain 适配器（兼容原有接口）
+            return LangChainAdapter(
+                provider_type=provider_type,
+                api_key=api_key,
+                base_url=base_url,
+                **kwargs
+            )
+        # ===== 原有逻辑（保持不变） =====
         
         # 兼容OpenAI格式的提供商
         if provider_type in cls.OPENAI_COMPATIBLE_PROVIDERS:

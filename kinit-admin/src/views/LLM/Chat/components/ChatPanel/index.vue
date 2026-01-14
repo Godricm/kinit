@@ -646,10 +646,12 @@ const sendMessage = async () => {
                   const data = JSON.parse(jsonStr)
 
                   if (data.event === 'message' && data.data?.content) {
-                    // 立即更新内容
+                    // 直接追加内容,不需要重新赋值整个数组
                     messages.value[assistantIndex].content += data.data.content
-                    // 触发滚动
-                    nextTick(() => scrollToBottom())
+                    // 使用 requestAnimationFrame 批量更新UI
+                    requestAnimationFrame(() => {
+                      scrollToBottom()
+                    })
                   } else if (data.event === 'message_end') {
                     if (data.message_id) {
                       messages.value[assistantIndex].uuid = data.message_id
