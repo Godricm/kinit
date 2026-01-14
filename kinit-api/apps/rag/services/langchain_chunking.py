@@ -11,23 +11,52 @@ from enum import Enum
 from dataclasses import dataclass, field
 import hashlib
 
-from langchain.text_splitter import (
-    RecursiveCharacterTextSplitter,
-    CharacterTextSplitter,
-    TokenTextSplitter,
-    MarkdownHeaderTextSplitter,
-    MarkdownTextSplitter,
-    HTMLHeaderTextSplitter,
-    HTMLTextSplitter,
-    LatexTextSplitter,
-    PythonCodeTextSplitter,
-    RecursiveJsonSplitter,
-    Language,
-    RecursiveCharacterTextSplitter as LanguageTextSplitter,
-)
-from langchain_experimental.text_splitter import SemanticChunker
-from langchain.docstore.document import Document
-from langchain_core.embeddings import Embeddings
+# Lazy imports - 延迟导入LangChain依赖
+try:
+    from langchain.text_splitter import (
+        RecursiveCharacterTextSplitter,
+        CharacterTextSplitter,
+        TokenTextSplitter,
+        MarkdownHeaderTextSplitter,
+        MarkdownTextSplitter,
+        HTMLHeaderTextSplitter,
+        LatexTextSplitter,
+        PythonCodeTextSplitter,
+        RecursiveJsonSplitter,
+        Language,
+    )
+    from langchain.docstore.document import Document
+    LANGCHAIN_AVAILABLE = True
+except ImportError:
+    LANGCHAIN_AVAILABLE = False
+    # 占位符类型
+    RecursiveCharacterTextSplitter = None
+    CharacterTextSplitter = None
+    TokenTextSplitter = None
+    MarkdownHeaderTextSplitter = None
+    MarkdownTextSplitter = None
+    HTMLHeaderTextSplitter = None
+    LatexTextSplitter = None
+    PythonCodeTextSplitter = None
+    RecursiveJsonSplitter = None
+    Language = None
+    Document = Any
+
+# 尝试导入可选模块
+try:
+    from langchain.text_splitter import HTMLTextSplitter
+except ImportError:
+    HTMLTextSplitter = None
+
+try:
+    from langchain_experimental.text_splitter import SemanticChunker
+except ImportError:
+    SemanticChunker = None
+
+try:
+    from langchain_core.embeddings import Embeddings
+except ImportError:
+    Embeddings = Any
 
 
 class ChunkStrategy(str, Enum):
@@ -256,7 +285,16 @@ class AdvancedChunkingFactory:
             
         Returns:
             TextSplitter: LangChain文本分割器实例
+            
+        Raises:
+            ImportError: LangChain依赖未安装
         """
+        if not LANGCHAIN_AVAILABLE:
+            raise ImportError(
+                "LangChain依赖未安装，请运行: "
+                "pip install langchain langchain-experimental"
+            )
+        
         strategy = config.strategy
         
         # 自定义分割器

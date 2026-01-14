@@ -9,14 +9,26 @@
 from typing import Dict, Any, Optional, List
 from enum import Enum
 
-from langchain_openai import OpenAIEmbeddings
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_community.embeddings import (
-    CohereEmbeddings,
-    DashScopeEmbeddings,  # 阿里通义
-    QianfanEmbeddingsEndpoint,  # 百度文心
-)
-from langchain_core.embeddings import Embeddings
+# Lazy imports - 延迟导入LangChain依赖
+try:
+    from langchain_openai import OpenAIEmbeddings
+    from langchain_huggingface import HuggingFaceEmbeddings
+    from langchain_community.embeddings import (
+        CohereEmbeddings,
+        DashScopeEmbeddings,  # 阿里通义
+        QianfanEmbeddingsEndpoint,  # 百度文心
+    )
+    from langchain_core.embeddings import Embeddings
+    LANGCHAIN_AVAILABLE = True
+except ImportError:
+    LANGCHAIN_AVAILABLE = False
+    # 定义占位符类型
+    OpenAIEmbeddings = None
+    HuggingFaceEmbeddings = None
+    CohereEmbeddings = None
+    DashScopeEmbeddings = None
+    QianfanEmbeddingsEndpoint = None
+    Embeddings = Any
 
 
 class EmbeddingProvider(str, Enum):
@@ -144,7 +156,14 @@ class ConfigurableEmbeddingFactory:
             
         Raises:
             ValueError: 不支持的提供商或配置错误
+            ImportError: LangChain依赖未安装
         """
+        
+        if not LANGCHAIN_AVAILABLE:
+            raise ImportError(
+                "LangChain依赖未安装，请运行: "
+                "pip install langchain langchain-openai langchain-community langchain-huggingface"
+            )
         
         provider = EmbeddingProvider(provider)  # 验证提供商
         
