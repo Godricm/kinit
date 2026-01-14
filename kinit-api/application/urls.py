@@ -19,6 +19,7 @@ from apps.llm.views.prompt import app as llm_prompt_app
 from apps.llm.views.chat import app as llm_chat_app
 from apps.rag.views.dataset import app as rag_dataset_app
 from apps.rag.views.retrieval import app as rag_retrieval_app
+from apps.rag.views import rag_config_router  # RAG配置路由
 
 
 # 引入应用中的路由
@@ -37,4 +38,5 @@ urlpatterns = [
     {"ApiRouter": llm_chat_app, "prefix": "/llm", "tags": ["LLM管理"]},
     {"ApiRouter": rag_dataset_app, "prefix": "/rag", "tags": ["知识库管理"]},
     {"ApiRouter": rag_retrieval_app, "prefix": "/rag", "tags": ["知识库管理"]},
+    {"ApiRouter": rag_config_router, "prefix": "", "tags": ["RAG配置"]},  # RAG配置API（已包含/rag前缀）
 ]
