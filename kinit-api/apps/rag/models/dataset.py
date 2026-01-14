@@ -37,6 +37,20 @@ class Dataset(BaseModel):
         comment='创建人ID'
     )
     
+    # RAG增强配置
+    embedding_config: Mapped[dict | None] = mapped_column(
+        JSON,
+        comment='Embedding配置（提供商、模型、API密钥等）'
+    )
+    chunk_config: Mapped[dict | None] = mapped_column(
+        JSON,
+        comment='分块配置（策略、大小、重叠等）'
+    )
+    retrieval_config: Mapped[dict | None] = mapped_column(
+        JSON,
+        comment='检索配置（检索策略、重排序、混合搜索等）'
+    )
+    
     # 关系
     documents: Mapped[list["DatasetDocument"]] = relationship(back_populates="dataset", cascade="all, delete-orphan")
 

@@ -51,6 +51,30 @@ class DocumentChunk(BaseModel):
     meta_info: Mapped[dict] = mapped_column("metadata", JSON, comment='元数据（JSON格式）')
     vector_id: Mapped[str | None] = mapped_column(String(255), comment='Qdrant中的向量ID（字符串类型）')
     
+    # RAG增强字段
+    parent_chunk_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("document_chunks.id", ondelete='SET NULL'),
+        nullable=True,
+        comment='父分块ID（用于Parent-Child策略）'
+    )
+    chunk_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        index=True,
+        comment='分块内容哈希（用于去重）'
+    )
+    chunk_strategy: Mapped[str | None] = mapped_column(
+        String(50),
+        comment='分块策略（recursive/semantic/markdown等）'
+    )
+    quality_score: Mapped[float | None] = mapped_column(
+        comment='分块质量分数'
+    )
+    
     # 关系
     document: Mapped["DatasetDocument"] = relationship(back_populates="chunks")
+    parent_chunk: Mapped["DocumentChunk | None"] = relationship(
+        remote_side="DocumentChunk.id",
+        foreign_keys=[parent_chunk_id]
+    )
 

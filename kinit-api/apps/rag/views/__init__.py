@@ -6,6 +6,10 @@
 # @IDE            : PyCharm
 # @desc           : RAG Views
 
+from .rag_config import router as rag_config_router
+
+__all__ = ["rag_config_router"]
+
 
 
 
