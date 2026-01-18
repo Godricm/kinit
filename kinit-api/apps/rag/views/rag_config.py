@@ -121,15 +121,60 @@ async def get_chunk_strategies():
         {
             "value": "semantic",
             "label": "语义分块",
-            "description": "基于语义相似度分块，质量最高"
+            "description": "基于语义相似度分块，保持语义完整性"
         },
         {
             "value": "markdown",
             "label": "Markdown分块",
-            "description": "针对Markdown格式优化"
+            "description": "针对Markdown格式优化，保持文档结构"
         }
     ]
     return SuccessResponse(data=strategies)
+
+
+@router.get("/chunk/cleaning-presets", summary="获取可用的清洗预设")
+async def get_cleaning_presets():
+    """获取所有可用的文本清洗预设"""
+    presets = [
+        {
+            "value": "minimal",
+            "label": "最小清洗",
+            "description": "仅移除HTML标签和多余空白",
+            "options": {
+                "remove_extra_whitespace": True,
+                "remove_html_tags": True,
+                "normalize_unicode": True
+            }
+        },
+        {
+            "value": "standard",
+            "label": "标准清洗",
+            "description": "移除URL、短行，适合大多数场景",
+            "recommended": True,
+            "options": {
+                "remove_extra_whitespace": True,
+                "remove_html_tags": True,
+                "normalize_unicode": True,
+                "remove_urls": True,
+                "min_line_length": 5
+            }
+        },
+        {
+            "value": "aggressive",
+            "label": "深度清洗",
+            "description": "移除邮箱、电话等敏感信息",
+            "options": {
+                "remove_extra_whitespace": True,
+                "remove_html_tags": True,
+                "normalize_unicode": True,
+                "remove_urls": True,
+                "remove_emails": True,
+                "remove_phone_numbers": True,
+                "min_line_length": 10
+            }
+        }
+    ]
+    return SuccessResponse(data=presets)
 
 
 ###########################################################
@@ -143,16 +188,45 @@ async def get_retrieval_strategies():
         {
             "value": "vector",
             "label": "向量检索",
-            "description": "基于向量相似度检索，速度快"
+            "description": "基于向量相似度检索，速度快",
+            "recommended": True
         },
         {
             "value": "hybrid",
             "label": "混合检索",
-            "description": "向量检索 + 关键词检索，召回率高",
-            "recommended": True
+            "description": "向量检索 + BM25关键词检索，召回率高"
+        },
+        {
+            "value": "multi_query",
+            "label": "多查询检索",
+            "description": "生成多个查询变体，提升召回率"
         }
     ]
     return SuccessResponse(data=strategies)
+
+
+@router.get("/retrieval/rerank-models", summary="获取可用的重排序模型")
+async def get_rerank_models():
+    """获取所有可用的重排序模型"""
+    models = [
+        {
+            "value": "bge-reranker-base",
+            "label": "BGE Reranker Base",
+            "description": "BAAI 基础重排序模型，速度快"
+        },
+        {
+            "value": "bge-reranker-large",
+            "label": "BGE Reranker Large",
+            "description": "BAAI 大型重排序模型，效果更好",
+            "recommended": True
+        },
+        {
+            "value": "bge-reranker-v2-m3",
+            "label": "BGE Reranker v2 M3",
+            "description": "BAAI 多语言重排序模型"
+        }
+    ]
+    return SuccessResponse(data=models)
 
 
 @router.get("/retrieval/presets", summary="获取检索预设配置")

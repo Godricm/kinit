@@ -11,6 +11,7 @@ from loguru import logger
 
 from .document_extractor import DocumentExtractor
 from .text_chunker import TextChunker
+from .text_cleaner import TextCleaner, get_cleaner
 from .embedding_service import EmbeddingService
 from .qdrant_service import QdrantService
 
@@ -30,7 +31,11 @@ class DocumentProcessor:
         qdrant_host: str = "localhost",
         qdrant_port: int = 6333,
         chunk_size: int = 500,
-        chunk_overlap: int = 50
+        chunk_overlap: int = 50,
+        chunk_strategy: str = "recursive",
+        cleaning_preset: str = "standard",
+        cleaning_config: dict = None,
+        batch_size: int = 100
     ):
         """
         初始化文档处理器
@@ -44,9 +49,18 @@ class DocumentProcessor:
             qdrant_port: Qdrant 端口
             chunk_size: 分段大小
             chunk_overlap: 分段重叠
+            chunk_strategy: 分块策略（recursive/markdown/semantic）
+            cleaning_preset: 清洗预设（minimal/standard/aggressive）
+            cleaning_config: 自定义清洗配置
+            batch_size: 向量化批处理大小
         """
         self.extractor = DocumentExtractor()
-        self.chunker = TextChunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+        self.cleaner = get_cleaner(preset=cleaning_preset, custom_config=cleaning_config)
+        self.chunker = TextChunker(
+            chunk_size=chunk_size, 
+            chunk_overlap=chunk_overlap,
+            strategy=chunk_strategy
+        )
         self.embedding_service = EmbeddingService(
             provider=embedding_provider,
             model=embedding_model,
@@ -54,6 +68,7 @@ class DocumentProcessor:
             base_url=embedding_base_url
         )
         self.qdrant_service = QdrantService(host=qdrant_host, port=qdrant_port)
+        self.batch_size = batch_size
 
     async def process_document(
         self,
@@ -82,19 +97,33 @@ class DocumentProcessor:
             word_count = extract_result['word_count']
             metadata = extract_result['metadata']
 
-            logger.info(f"文档提取完成，字数: {word_count}")
+            logger.info(f"文档提取完成，原始字数: {word_count}")
 
-            # 2. 文本分段
+            # 2. 文本清洗
+            logger.info(f"开始文本清洗")
+            cleaned_content = self.cleaner.clean(content)
+            cleaned_word_count = len(cleaned_content)
+            
+            logger.info(f"文本清洗完成，清洗后字数: {cleaned_word_count}")
+
+            # 3. 文本分段
             logger.info(f"开始文本分段")
-            chunks = self.chunker.chunk(content, metadata)
+            chunks = self.chunker.chunk(cleaned_content, metadata)
             chunk_count = len(chunks)
 
             logger.info(f"文本分段完成，分段数: {chunk_count}")
 
-            # 3. 向量化
-            logger.info(f"开始向量化")
+            # 4. 向量化（支持批处理）
+            logger.info(f"开始向量化，批处理大小: {self.batch_size}")
             chunk_texts = [chunk['content'] for chunk in chunks]
-            vectors = await self.embedding_service.embed_batch(chunk_texts)
+            
+            # 分批处理大量文本
+            vectors = []
+            for i in range(0, len(chunk_texts), self.batch_size):
+                batch = chunk_texts[i:i + self.batch_size]
+                batch_vectors = await self.embedding_service.embed_batch(batch)
+                vectors.extend(batch_vectors)
+                logger.info(f"向量化进度: {min(i + self.batch_size, len(chunk_texts))}/{len(chunk_texts)}")
 
             logger.info(f"向量化完成，向量数: {len(vectors)}")
 

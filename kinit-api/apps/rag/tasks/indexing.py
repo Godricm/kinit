@@ -172,8 +172,17 @@ async def _index_document_async(
             chunk_config = dataset_obj.chunk_config or {}
             chunk_size = chunk_config.get('chunk_size', 500)
             chunk_overlap = chunk_config.get('chunk_overlap', 50)
+            chunk_strategy = chunk_config.get('strategy', 'recursive')
             
-            logger.info(f"使用分段配置: chunk_size={chunk_size}, chunk_overlap={chunk_overlap}")
+            # 获取清洗配置
+            cleaning_preset = chunk_config.get('cleaning_preset', 'standard')
+            cleaning_config = chunk_config.get('cleaning_config', None)
+            
+            # 获取高级配置
+            batch_size = embed_config.get('batch_size', 100)
+            
+            logger.info(f"使用分段配置: strategy={chunk_strategy}, chunk_size={chunk_size}, chunk_overlap={chunk_overlap}")
+            logger.info(f"使用清洗配置: preset={cleaning_preset}")
             
             processor = DocumentProcessor(
                 embedding_provider=final_provider,
@@ -183,7 +192,11 @@ async def _index_document_async(
                 qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
                 qdrant_port=getattr(settings, 'QDRANT_PORT', 6333),
                 chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap
+                chunk_overlap=chunk_overlap,
+                chunk_strategy=chunk_strategy,
+                cleaning_preset=cleaning_preset,
+                cleaning_config=cleaning_config,
+                batch_size=batch_size
             )
 
             # 5. 处理文档

@@ -423,6 +423,13 @@ class ChatService:
                     embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
                     embedding_base_url = getattr(settings, 'OPENAI_BASE_URL', None)
                 
+                # 从知识库获取检索配置（优先使用第一个知识库的配置）
+                retrieval_config = (first_dataset.retrieval_config or {}) if first_dataset else {}
+                rag_strategy = retrieval_config.get("strategy", "vector")
+                rag_bm25_weight = retrieval_config.get("bm25_weight", 0.3)
+                rag_rerank_enabled = retrieval_config.get("rerank_enabled", False)
+                rag_rerank_model = retrieval_config.get("rerank_model", None)
+                
                 retrieval_service = RetrievalService(self.db)
                 rag_results = await retrieval_service.retrieve(
                     dataset_ids=dataset_ids,
@@ -434,7 +441,11 @@ class ChatService:
                     embedding_api_key=embedding_api_key,
                     embedding_base_url=embedding_base_url,
                     qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
-                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
+                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333),
+                    strategy=rag_strategy,
+                    bm25_weight=rag_bm25_weight,
+                    rerank_enabled=rag_rerank_enabled,
+                    rerank_model=rag_rerank_model
                 )
                 
                 if rag_results:
@@ -743,6 +754,13 @@ class ChatService:
                     embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
                     embedding_base_url = getattr(settings, 'OPENAI_BASE_URL', None)
                 
+                # 从知识库获取检索配置（优先使用第一个知识库的配置）
+                retrieval_config = (first_dataset.retrieval_config or {}) if first_dataset else {}
+                rag_strategy = retrieval_config.get("strategy", "vector")
+                rag_bm25_weight = retrieval_config.get("bm25_weight", 0.3)
+                rag_rerank_enabled = retrieval_config.get("rerank_enabled", False)
+                rag_rerank_model = retrieval_config.get("rerank_model", None)
+                
                 retrieval_service = RetrievalService(self.db)
                 rag_results = await retrieval_service.retrieve(
                     dataset_ids=dataset_ids,
@@ -754,7 +772,11 @@ class ChatService:
                     embedding_api_key=embedding_api_key,
                     embedding_base_url=embedding_base_url,
                     qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
-                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
+                    qdrant_port=getattr(settings, 'QDRANT_PORT', 6333),
+                    strategy=rag_strategy,
+                    bm25_weight=rag_bm25_weight,
+                    rerank_enabled=rag_rerank_enabled,
+                    rerank_model=rag_rerank_model
                 )
                 
                 if rag_results:
