@@ -6,9 +6,13 @@
 # @IDE            : PyCharm
 # @desc           : LLM应用模型
 
+from typing import List, TYPE_CHECKING
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import String, Boolean, Integer, ForeignKey, Index, JSON, Text, Table
 from db.db_base import BaseModel
+
+if TYPE_CHECKING:
+    from .tool import AppTool
 
 
 class LLMApp(BaseModel):
@@ -36,6 +40,12 @@ class LLMApp(BaseModel):
         nullable=False,
         index=True,
         comment='创建人ID'
+    )
+    
+    # ==================== 关系 ====================
+    tools: Mapped[List["AppTool"]] = relationship(
+        back_populates="app",
+        cascade="all, delete-orphan"
     )
     
 

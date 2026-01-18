@@ -193,6 +193,16 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
           noCache: true,
           noTagsView: false
         }
+      },
+      {
+        path: 'tool',
+        name: 'LLMTool',
+        component: () => import('@/views/LLM/Tool/Tool.vue'),
+        meta: {
+          title: '工具管理',
+          noCache: true,
+          noTagsView: false
+        }
       }
     ]
   },

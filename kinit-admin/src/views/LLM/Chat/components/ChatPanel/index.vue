@@ -105,6 +105,12 @@
               <Icon :icon="app?.icon || 'mdi:robot'" :size="32" />
             </div>
             <div class="message-content-wrapper">
+              <!-- Agent 思考链 -->
+              <AgentThought
+                v-if="msg.thoughts && msg.thoughts.length > 0"
+                :thoughts="msg.thoughts"
+                :collapsed="true"
+              />
               <div class="message-content assistant-content">
                 <div class="message-text" v-html="formatMarkdown(msg.content)"></div>
                 <div v-if="isStreaming && index === messages.length - 1" class="typing-indicator">
@@ -251,6 +257,7 @@ import {
   type ChatMessage as ApiChatMessage
 } from '@/api/llm/chat'
 import type { AppForm } from '@/api/llm/app'
+import AgentThought from './AgentThought.vue'
 import { useClipboard } from '@vueuse/core'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github-dark.css'
@@ -278,6 +285,18 @@ interface RagSource {
   content: string
 }
 
+interface AgentThoughtItem {
+  thought_id: string
+  position: number
+  thought: string
+  tool_name?: string
+  tool_input?: Record<string, any>
+  observation?: string
+  step_type: string
+  iteration: number
+  latency_ms: number
+}
+
 interface ChatMessage {
   id?: string | number
   uuid?: string
@@ -287,6 +306,7 @@ interface ChatMessage {
   status?: string
   error?: string
   sources?: RagSource[] // RAG 引用来源
+  thoughts?: AgentThoughtItem[] // Agent 思考链
 }
 
 const messages = ref<ChatMessage[]>([])
@@ -673,9 +693,17 @@ const sendMessage = async () => {
   isStreaming.value = true
 
   try {
-    // 根据应用的响应模式配置选择接口
+    // 检查应用模式：agent 模式使用 Agent API
+    const appMode = props.app?.mode || 'chat'
     const responseMode = props.app?.config?.response_mode || 'json'
-    console.log('[Chat] 响应模式:', responseMode, '应用配置:', props.app?.config)
+    console.log('[Chat] 应用模式:', appMode, '响应模式:', responseMode, '应用配置:', props.app?.config)
+
+    if (appMode === 'agent') {
+      // Agent 模式
+      console.log('[Chat] 使用Agent模式发送消息')
+      await sendAgentMessage(messageText)
+      return
+    }
 
     if (responseMode === 'sse') {
       // SSE流式响应
@@ -831,6 +859,139 @@ const sendMessage = async () => {
     isStreaming.value = false
 
     // 重新聚焦输入框
+    nextTick(() => {
+      inputRef.value?.focus()
+    })
+  }
+}
+
+// Agent 模式消息发送
+const sendAgentMessage = async (messageText: string) => {
+  try {
+    const agentType = props.app?.config?.agent_type || 'react'
+    const toolIds = props.app?.config?.tool_ids || []
+    
+    // 发送到 Agent API
+    const response = await fetch('/api/llm/agent/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
+      },
+      body: JSON.stringify({
+        conversation_id: Number(props.conversationId),
+        app_id: props.appId,
+        message: messageText,
+        agent_type: agentType,
+        tool_ids: toolIds
+      })
+    })
+    
+    if (!response.ok) {
+      throw new Error('Agent请求失败')
+    }
+    
+    // 创建助手消息占位
+    const assistantMessage: ChatMessage = {
+      role: 'assistant',
+      content: '',
+      create_datetime: new Date().toISOString(),
+      status: 'normal',
+      thoughts: []
+    }
+    messages.value.push(assistantMessage)
+    const assistantIndex = messages.value.length - 1
+    
+    // 读取 SSE 流
+    const reader = response.body?.getReader()
+    const decoder = new TextDecoder()
+    
+    if (!reader) {
+      throw new Error('无法创建流读取器')
+    }
+    
+    let buffer = ''
+    
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        
+        if (done) break
+        
+        buffer += decoder.decode(value, { stream: true })
+        
+        let eventEnd
+        while ((eventEnd = buffer.indexOf('\n\n')) >= 0) {
+          const eventText = buffer.substring(0, eventEnd)
+          buffer = buffer.substring(eventEnd + 2)
+          
+          if (!eventText.trim()) continue
+          
+          const lines = eventText.split('\n')
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6).trim())
+                
+                if (data.event === 'agent_thought') {
+                  // 收到思考链事件
+                  const thought: AgentThoughtItem = {
+                    thought_id: data.data.thought_id || `thought-${Date.now()}`,
+                    position: data.data.position || 0,
+                    thought: data.data.thought || '',
+                    tool_name: data.data.tool_name,
+                    tool_input: data.data.tool_input,
+                    observation: data.data.observation,
+                    step_type: data.data.step_type || 'thought',
+                    iteration: data.data.iteration || 1,
+                    latency_ms: data.data.latency_ms || 0
+                  }
+                  if (!messages.value[assistantIndex].thoughts) {
+                    messages.value[assistantIndex].thoughts = []
+                  }
+                  messages.value[assistantIndex].thoughts!.push(thought)
+                } else if (data.event === 'message') {
+                  // 流式内容
+                  if (data.data?.content) {
+                    messages.value[assistantIndex].content += data.data.content
+                    requestAnimationFrame(() => {
+                      scrollToBottom()
+                    })
+                  }
+                } else if (data.event === 'message_end') {
+                  if (data.message_id) {
+                    messages.value[assistantIndex].uuid = data.message_id
+                  }
+                } else if (data.event === 'error') {
+                  throw new Error(data.data?.error || 'Agent执行错误')
+                }
+              } catch (e) {
+                if (!(e instanceof SyntaxError)) {
+                  console.error('[Agent SSE] 处理错误:', e)
+                }
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock()
+    }
+  } catch (error: any) {
+    console.error('[Agent] 消息发送失败:', error)
+    ElMessage.error(`Agent执行失败: ${error.message || '未知错误'}`)
+    
+    // 移除用户消息
+    const lastUserIndex = messages.value.findIndex(
+      (msg, index) => msg.role === 'user' && index === messages.value.length - 2
+    )
+    if (lastUserIndex !== -1) {
+      messages.value.splice(lastUserIndex, 1)
+    }
+  } finally {
+    isSending.value = false
+    isStreaming.value = false
+    
     nextTick(() => {
       inputRef.value?.focus()
     })

@@ -7,6 +7,7 @@ import { getProviderListApi } from '@/api/llm/provider'
 import { getPromptListApi, getPromptApi, testPromptApi } from '@/api/llm/prompt'
 import { getProviderModelListApi } from '@/api/llm/model'
 import { getDatasetSimpleListApi } from '@/api/rag/dataset'
+import { getToolsApi } from '@/api/llm/tool'
 import { ElMessage, ElInput, ElButton, ElCard } from 'element-plus'
 
 const props = defineProps<{
@@ -32,6 +33,7 @@ const { setValues, setValue, getFormData, getElFormExpose, getFormExpose } = for
 const providerOptions = ref<Array<{ label: string; value: number }>>([])
 const promptTemplateOptions = ref<Array<{ label: string; value: number }>>([])
 const datasetOptions = ref<Array<{ label: string; value: number }>>([])
+const toolOptions = ref<Array<{ label: string; value: number }>>([])
 const selectedPromptTemplate = ref<any>(null)
 const promptVariables = ref<Record<string, string>>({})
 const renderedPromptContent = ref<string>('')
@@ -186,6 +188,21 @@ const loadDatasets = async () => {
   }
 }
 
+// 加载工具列表
+const loadTools = async () => {
+  try {
+    const res = await getToolsApi({ page: 1, limit: 100, is_enabled: true })
+    if (res.code === 200 && res.data) {
+      toolOptions.value = res.data.map((t: any) => ({
+        label: `${t.name} - ${t.description?.substring(0, 30) || ''}`,
+        value: t.id
+      }))
+    }
+  } catch (error) {
+    console.error('加载工具列表失败:', error)
+  }
+}
+
 // 当选择 Prompt 模板时，加载模板详情并提取变量
 const handlePromptTemplateChange = async (value: string | number | boolean | Object | null) => {
   if (!value) {
@@ -301,6 +318,16 @@ const handleSave = async () => {
   }
   config.rag_top_k = formConfig.rag_top_k || 4
   config.rag_score_threshold = formConfig.rag_score_threshold || 0.7
+
+  // Agent 配置
+  if (formConfig.agent_type) {
+    config.agent_type = formConfig.agent_type
+  }
+  if (formConfig.tool_ids && Array.isArray(formConfig.tool_ids)) {
+    config.tool_ids = formConfig.tool_ids
+  } else {
+    config.tool_ids = []
+  }
 
   if (formConfig.prompt_template_id !== undefined) {
     config.prompt_template_id = formConfig.prompt_template_id
@@ -440,7 +467,7 @@ watch(
 )
 
 onMounted(async () => {
-  await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData(), loadDatasets()])
+  await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData(), loadDatasets(), loadTools()])
   // 数据加载后更新表单
   await nextTick()
   updateFormSchema()
@@ -584,6 +611,49 @@ const baseFormSchema = computed<FormSchema[]>(() => [
       precision: 2
     },
     value: 0.7
+  },
+  {
+    field: 'agent_config',
+    label: 'Agent 配置',
+    colProps: {
+      span: 24
+    },
+    component: 'Divider'
+  },
+  {
+    field: 'config.agent_type',
+    label: 'Agent 类型',
+    colProps: {
+      span: 12
+    },
+    component: 'Select',
+    componentProps: {
+      placeholder: '选择 Agent 推理模式',
+      options: [
+        { label: 'ReAct (推荐)', value: 'react' },
+        { label: 'Function Calling', value: 'function_calling' },
+        { label: 'Plan-and-Solve', value: 'plan_solve' },
+        { label: 'Reflection', value: 'reflection' }
+      ],
+      clearable: true
+    }
+  },
+  {
+    field: 'config.tool_ids',
+    label: '启用工具',
+    colProps: {
+      span: 24
+    },
+    component: 'Select',
+    componentProps: {
+      placeholder: '选择要启用的工具（可多选）',
+      options: toolOptions.value || [],
+      multiple: true,
+      filterable: true,
+      clearable: true,
+      collapseTags: true,
+      collapseTagsTooltip: true
+    }
   },
   {
     field: 'config',

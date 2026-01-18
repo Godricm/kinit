@@ -14,6 +14,7 @@ from .message import Message
 from .message_agent_thought import MessageAgentThought
 from .message_file import MessageFile
 from .message_annotation import MessageAnnotation, MessageAnnotationHitHistory
+from .tool import Tool, AppTool
 
 __all__ = [
     "LLMProvider",
@@ -26,5 +27,7 @@ __all__ = [
     "MessageFile",
     "MessageAnnotation",
     "MessageAnnotationHitHistory",
+    "Tool",
+    "AppTool",
 ]
 
