@@ -1,7 +1,7 @@
-db = db.getSiblingDB('kinit'); // 切换到要创建的数据库
+db = db.getSiblingDB('nuomi'); // 切换到要创建的数据库
 
 db.createUser({
-  user: 'kinit',
+  user: 'nuomi',
   pwd: '123456',
   roles: ["readWrite", "dbAdmin"]
 });

@@ -1,7 +1,7 @@
 version: "3"
 services:
-  kinit-api:
-    container_name: kinit-api
+  nuomi-api:
+    container_name: nuomi-api
     restart: always
     ports:
       - "9000:9000"
@@ -9,17 +9,17 @@ services:
       - "9000"
     build:
       context: ./
-      dockerfile: ./docker_env/kinit-api/Dockerfile
+      dockerfile: ./docker_env/nuomi-api/Dockerfile
     environment:
       TZ: "Asia/Shanghai"
     volumes:
-      - ./kinit-api:/app
+      - ./nuomi-api:/app
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.2"
 
-  kinit-admin:
-    container_name: kinit-admin
+  nuomi-admin:
+    container_name: nuomi-admin
     restart: always
     ports:
       - "80:80"
@@ -29,28 +29,28 @@ services:
     environment:
       TZ: "Asia/Shanghai"
     volumes:
-      - ./docker_env/kinit-admin/nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./docker_env/nuomi-admin/nginx/nginx.conf:/etc/nginx/nginx.conf
       - ./:/usr/share/nginx/html
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.3"
 
-  kinit-task:
-    container_name: kinit-task
+  nuomi-task:
+    container_name: nuomi-task
     restart: always
     build:
       context: ./
-      dockerfile: ./docker_env/kinit-task/Dockerfile
+      dockerfile: ./docker_env/nuomi-task/Dockerfile
     environment:
       TZ: "Asia/Shanghai"
     volumes:
-      - ./kinit-task:/app
+      - ./nuomi-task:/app
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.4"
 
-  kinit-redis:
-    container_name: kinit-redis
+  nuomi-redis:
+    container_name: nuomi-redis
     restart: always
     image: redis:latest
     ports:
@@ -62,12 +62,12 @@ services:
     environment:
       TZ: "Asia/Shanghai"
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.5"
     command: redis-server /etc/redis/redis.conf
 
-  kinit-mongo:
-    container_name: kinit-mongo
+  nuomi-mongo:
+    container_name: nuomi-mongo
     restart: always
     image: mongo:latest
     ports:
@@ -83,12 +83,12 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: 123456 # root 用户密码
       TZ: "Asia/Shanghai" # 设置时区
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.6"
     command: mongod --auth --bind_ip 0.0.0.0 # 启用身份验证和允许从任何IP连接
 
-  kinit-mysql:
-    container_name: kinit-mysql
+  nuomi-mysql:
+    container_name: nuomi-mysql
     restart: always
     image: mysql:latest
     ports:
@@ -102,13 +102,13 @@ services:
     environment:
       TZ: "Asia/Shanghai"
       MYSQL_ROOT_PASSWORD: "123456"
-      MYSQL_DATABASE: "kinit"
+      MYSQL_DATABASE: "nuomi"
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.7"
 
-  kinit-minio:
-    container_name: kinit-minio
+  nuomi-minio:
+    container_name: nuomi-minio
     restart: always
     image: minio/minio:latest
     ports:
@@ -121,7 +121,7 @@ services:
     volumes:
       - ./docker_env/minio/data:/data
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.8"
     command: server /data --console-address ":9001"
     healthcheck:
@@ -130,8 +130,8 @@ services:
       timeout: 20s
       retries: 3
 
-  kinit-qdrant:
-    container_name: kinit-qdrant
+  nuomi-qdrant:
+    container_name: nuomi-qdrant
     restart: always
     image: qdrant/qdrant:latest
     ports:
@@ -140,7 +140,7 @@ services:
     volumes:
       - ./docker_env/qdrant/storage:/qdrant/storage
     networks:
-      kinit_network:
+      nuomi_network:
         ipv4_address: "177.8.0.9"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:6333/health"]
@@ -149,7 +149,7 @@ services:
       retries: 3
 
 networks:
-  kinit_network:
+  nuomi_network:
     driver: bridge
     ipam:
       driver: default
