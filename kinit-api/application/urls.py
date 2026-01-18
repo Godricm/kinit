@@ -22,6 +22,7 @@ from apps.llm.views.agent_chat import router as llm_agent_app
 from apps.rag.views.dataset import app as rag_dataset_app
 from apps.rag.views.retrieval import app as rag_retrieval_app
 from apps.rag.views import rag_config_router  # RAG配置路由
+from apps.workflow.views import workflow_router, workflow_run_router  # 工作流路由
 
 
 # 引入应用中的路由
@@ -43,4 +44,6 @@ urlpatterns = [
     {"ApiRouter": rag_dataset_app, "prefix": "/rag", "tags": ["知识库管理"]},
     {"ApiRouter": rag_retrieval_app, "prefix": "/rag", "tags": ["知识库管理"]},
     {"ApiRouter": rag_config_router, "prefix": "", "tags": ["RAG配置"]},  # RAG配置API（已包含/rag前缀）
+    {"ApiRouter": workflow_router, "prefix": "/workflow", "tags": ["工作流管理"]},
+    {"ApiRouter": workflow_run_router, "prefix": "/workflow", "tags": ["工作流执行"]},
 ]

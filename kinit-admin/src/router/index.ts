@@ -226,6 +226,49 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
         }
       }
     ]
+  },
+  // 工作流相关路由
+  {
+    path: '/workflow',
+    component: Layout,
+    name: 'Workflow',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: '',
+        name: 'WorkflowList',
+        component: () => import('@/views/Workflow/WorkflowList.vue'),
+        meta: {
+          title: '工作流',
+          noCache: true,
+          noTagsView: false
+        }
+      },
+      {
+        path: ':workflowId/edit',
+        name: 'WorkflowEditor',
+        component: () => import('@/views/Workflow/WorkflowEditor.vue'),
+        meta: {
+          title: '编辑工作流',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      },
+      {
+        path: ':workflowId/run',
+        name: 'WorkflowRun',
+        component: () => import('@/views/Workflow/WorkflowRun.vue'),
+        meta: {
+          title: '运行工作流',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      }
+    ]
   }
 ]
 
