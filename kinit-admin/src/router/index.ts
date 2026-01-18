@@ -258,11 +258,22 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
         }
       },
       {
-        path: ':workflowId/run',
+        path: 'run/:runId',
         name: 'WorkflowRun',
         component: () => import('@/views/Workflow/WorkflowRun.vue'),
         meta: {
           title: '运行工作流',
+          noCache: true,
+          noTagsView: false,
+          hidden: true
+        }
+      },
+      {
+        path: 'create',
+        name: 'WorkflowCreate',
+        component: () => import('@/views/Workflow/WorkflowEditor.vue'),
+        meta: {
+          title: '新建工作流',
           noCache: true,
           noTagsView: false,
           hidden: true

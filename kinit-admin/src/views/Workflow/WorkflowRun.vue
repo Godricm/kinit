@@ -1,120 +1,118 @@
 <template>
-  <div class="workflow-run">
-    <!-- 顶部工具栏 -->
-    <div class="run-toolbar">
-      <div class="toolbar-left">
-        <el-button text @click="goBack">
-          <el-icon><ArrowLeft /></el-icon>
-          返回
-        </el-button>
-        <el-divider direction="vertical" />
-        <span class="workflow-name">{{ workflow?.name }}</span>
-        <el-tag type="info" size="small">v{{ workflow?.current_version }}</el-tag>
+  <div class="workflow-run-page">
+    <!-- 顶部信息 -->
+    <div class="run-header">
+      <div class="header-left">
+        <el-button :icon="ArrowLeft" @click="goBack">返回</el-button>
+        <div class="run-info">
+          <h3>运行 #{{ runId }}</h3>
+          <el-tag :type="getStatusType(runData?.status)">{{ getStatusText(runData?.status) }}</el-tag>
+        </div>
       </div>
-      <div class="toolbar-right">
-        <el-button @click="handleEdit">
-          <el-icon><Edit /></el-icon>
-          编辑
+      <div class="header-right">
+        <span v-if="runData?.started_at" class="time-info">
+          开始: {{ formatTime(runData.started_at) }}
+        </span>
+        <span v-if="runData?.finished_at" class="time-info">
+          结束: {{ formatTime(runData.finished_at) }}
+        </span>
+        <el-button
+          v-if="runData?.status === 'running'"
+          type="danger"
+          @click="handleCancel"
+          :loading="cancelling"
+        >
+          取消运行
+        </el-button>
+        <el-button @click="loadRunData">
+          <el-icon><Refresh /></el-icon>
+          刷新
         </el-button>
       </div>
     </div>
 
     <!-- 主内容区 -->
     <div class="run-main">
-      <!-- 左侧输入面板 -->
-      <div class="input-panel">
-        <div class="panel-header">
-          <span>输入参数</span>
-        </div>
-        <div class="panel-body">
-          <el-form label-position="top">
-            <el-form-item
-              v-for="variable in inputVariables"
-              :key="variable.name"
-              :label="variable.name"
-            >
-              <el-input
-                v-if="variable.type === 'string'"
-                v-model="inputs[variable.name]"
-                :placeholder="variable.description || `请输入 ${variable.name}`"
-                type="textarea"
-                :rows="3"
-              />
-              <el-input-number
-                v-else-if="variable.type === 'number'"
-                v-model="inputs[variable.name]"
-                :placeholder="variable.description"
-              />
-              <el-switch
-                v-else-if="variable.type === 'boolean'"
-                v-model="inputs[variable.name]"
-              />
-            </el-form-item>
-          </el-form>
-
-          <el-button type="primary" @click="handleRun" :loading="running" :disabled="running">
-            <el-icon><VideoPlay /></el-icon>
-            {{ running ? '运行中...' : '运行' }}
-          </el-button>
-        </div>
+      <!-- 左侧节点执行列表 -->
+      <div class="node-list-panel">
+        <div class="panel-header">执行节点</div>
+        <el-scrollbar class="node-list">
+          <div
+            v-for="node in nodeRuns"
+            :key="node.id"
+            class="node-run-item"
+            :class="{ active: selectedNodeId === node.node_id }"
+            @click="selectNode(node)"
+          >
+            <div class="node-status">
+              <el-icon v-if="node.status === 'running'" class="is-loading"><Loading /></el-icon>
+              <el-icon v-else-if="node.status === 'succeeded'" color="#67c23a"><CircleCheck /></el-icon>
+              <el-icon v-else-if="node.status === 'failed'" color="#f56c6c"><CircleClose /></el-icon>
+              <el-icon v-else-if="node.status === 'skipped'" color="#909399"><Remove /></el-icon>
+              <el-icon v-else color="#c0c4cc"><Clock /></el-icon>
+            </div>
+            <div class="node-info">
+              <span class="node-id">{{ node.node_id }}</span>
+              <span class="node-type">{{ node.node_type }}</span>
+            </div>
+            <span v-if="node.elapsed_ms" class="node-time">{{ node.elapsed_ms }}ms</span>
+          </div>
+        </el-scrollbar>
       </div>
 
-      <!-- 中间执行状态 -->
-      <div class="status-panel">
-        <div class="panel-header">
-          <span>执行状态</span>
-          <el-tag v-if="runStatus" :type="getStatusType(runStatus)" size="small">
-            {{ getStatusText(runStatus) }}
-          </el-tag>
-        </div>
-        <div class="panel-body">
-          <div v-if="!currentRun" class="empty-state">
-            <el-icon :size="48" color="#ddd"><Timer /></el-icon>
-            <p>点击"运行"开始执行工作流</p>
+      <!-- 中间详情区 -->
+      <div class="detail-panel">
+        <template v-if="selectedNode">
+          <div class="detail-header">
+            <h4>{{ selectedNode.node_id }}</h4>
+            <el-tag size="small" :type="getStatusType(selectedNode.status)">
+              {{ getStatusText(selectedNode.status) }}
+            </el-tag>
           </div>
 
-          <div v-else class="execution-timeline">
-            <div
-              v-for="event in executionEvents"
-              :key="event.timestamp"
-              class="timeline-item"
-              :class="event.event"
-            >
-              <div class="timeline-dot" :class="getEventStatus(event)"></div>
-              <div class="timeline-content">
-                <div class="event-header">
-                  <span class="event-title">{{ getEventTitle(event) }}</span>
-                  <span class="event-time">{{ formatEventTime(event.timestamp) }}</span>
-                </div>
-                <div v-if="event.data?.elapsed_time" class="event-meta">
-                  耗时: {{ event.data.elapsed_time.toFixed(2) }}s
-                </div>
-                <div v-if="event.data?.error" class="event-error">
-                  {{ event.data.error }}
-                </div>
+          <el-tabs v-model="activeTab">
+            <el-tab-pane label="输入" name="inputs">
+              <div class="json-viewer">
+                <pre>{{ formatJson(selectedNode.inputs) }}</pre>
               </div>
-            </div>
-          </div>
-        </div>
+            </el-tab-pane>
+            <el-tab-pane label="输出" name="outputs">
+              <div class="json-viewer">
+                <pre>{{ formatJson(selectedNode.outputs) }}</pre>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane v-if="selectedNode.error_message" label="错误" name="error">
+              <div class="error-message">
+                {{ selectedNode.error_message }}
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+        </template>
+        <el-empty v-else description="选择节点查看详情" />
       </div>
 
-      <!-- 右侧输出面板 -->
-      <div class="output-panel">
-        <div class="panel-header">
-          <span>输出结果</span>
-        </div>
-        <div class="panel-body">
-          <div v-if="!outputs" class="empty-state">
-            <el-icon :size="48" color="#ddd"><Document /></el-icon>
-            <p>执行完成后显示输出结果</p>
+      <!-- 右侧总览 -->
+      <div class="overview-panel">
+        <div class="panel-header">运行总览</div>
+
+        <div class="overview-section">
+          <h5>输入</h5>
+          <div class="json-viewer small">
+            <pre>{{ formatJson(runData?.inputs) }}</pre>
           </div>
-          <div v-else class="output-content">
-            <div v-for="(value, key) in outputs" :key="key" class="output-item">
-              <div class="output-key">{{ key }}</div>
-              <div class="output-value">
-                <pre>{{ formatOutput(value) }}</pre>
-              </div>
-            </div>
+        </div>
+
+        <div class="overview-section">
+          <h5>输出</h5>
+          <div class="json-viewer small">
+            <pre>{{ formatJson(runData?.outputs) }}</pre>
+          </div>
+        </div>
+
+        <div v-if="runData?.error_message" class="overview-section">
+          <h5>错误信息</h5>
+          <div class="error-message">
+            {{ runData.error_message }}
           </div>
         </div>
       </div>
@@ -123,240 +121,198 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Edit, VideoPlay, Timer, Document } from '@element-plus/icons-vue'
 import {
-  getWorkflowApi,
-  getWorkflowVersionApi,
-  runWorkflowStreamApi,
-  type Workflow
+  ArrowLeft,
+  Refresh,
+  Loading,
+  CircleCheck,
+  CircleClose,
+  Remove,
+  Clock
+} from '@element-plus/icons-vue'
+
+import {
+  getWorkflowRunApi,
+  getWorkflowRunNodesApi,
+  cancelWorkflowRunApi,
+  type WorkflowRun,
+  type WorkflowRunNode
 } from '@/api/workflow'
 
 const route = useRoute()
 const router = useRouter()
 
-const workflowId = computed(() => Number(route.params.workflowId))
+const runId = computed(() => parseInt(route.params.runId as string))
+const runData = ref<WorkflowRun | null>(null)
+const nodeRuns = ref<WorkflowRunNode[]>([])
+const selectedNodeId = ref<string | null>(null)
+const activeTab = ref('inputs')
+const cancelling = ref(false)
 
-const workflow = ref<Workflow | null>(null)
-const inputVariables = ref<Array<{ name: string; type: string; description?: string }>>([])
-const inputs = ref<Record<string, any>>({})
-const running = ref(false)
-const currentRun = ref<string | null>(null)
-const runStatus = ref<string | null>(null)
-const executionEvents = ref<any[]>([])
-const outputs = ref<Record<string, any> | null>(null)
+// 自动刷新定时器
+let refreshTimer: ReturnType<typeof setInterval> | null = null
 
-// 加载工作流
-const loadWorkflow = async () => {
+const selectedNode = computed(() => {
+  return nodeRuns.value.find((n) => n.node_id === selectedNodeId.value) || null
+})
+
+onMounted(async () => {
+  await loadRunData()
+
+  // 如果运行中，启动自动刷新
+  if (runData.value?.status === 'running' || runData.value?.status === 'pending') {
+    startAutoRefresh()
+  }
+})
+
+onUnmounted(() => {
+  stopAutoRefresh()
+})
+
+const loadRunData = async () => {
   try {
-    const res = await getWorkflowApi(workflowId.value)
-    if (res.code === 200) {
-      workflow.value = res.data
+    const [runRes, nodesRes] = await Promise.all([
+      getWorkflowRunApi(runId.value),
+      getWorkflowRunNodesApi(runId.value)
+    ])
 
-      // 获取当前版本的图结构以提取输入变量
-      if (res.data.current_version > 0) {
-        const versionRes = await getWorkflowVersionApi(
-          workflowId.value,
-          res.data.current_version
-        )
-        if (versionRes.code === 200 && versionRes.data.graph) {
-          const startNode = versionRes.data.graph.nodes?.find(
-            (n: any) => n.type === 'start'
-          )
-          if (startNode?.data?.variables) {
-            inputVariables.value = startNode.data.variables
-            // 初始化输入值
-            startNode.data.variables.forEach((v: any) => {
-              inputs.value[v.name] = v.default || ''
-            })
-          }
-        }
-      }
+    if (runRes.code === 200) {
+      runData.value = runRes.data
+    }
+
+    if (nodesRes.code === 200) {
+      nodeRuns.value = nodesRes.data || []
+    }
+
+    // 检查是否需要停止自动刷新
+    if (runData.value?.status !== 'running' && runData.value?.status !== 'pending') {
+      stopAutoRefresh()
     }
   } catch (error) {
-    ElMessage.error('加载工作流失败')
+    console.error('加载运行数据失败:', error)
   }
 }
 
-// 返回
-const goBack = () => {
-  router.push('/workflow')
+const startAutoRefresh = () => {
+  if (refreshTimer) return
+  refreshTimer = setInterval(loadRunData, 2000)
 }
 
-// 编辑
-const handleEdit = () => {
-  router.push(`/workflow/${workflowId.value}/edit`)
+const stopAutoRefresh = () => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
 }
 
-// 运行工作流
-const handleRun = async () => {
-  running.value = true
-  runStatus.value = 'running'
-  executionEvents.value = []
-  outputs.value = null
+const selectNode = (node: WorkflowRunNode) => {
+  selectedNodeId.value = node.node_id
+  activeTab.value = 'inputs'
+}
 
+const handleCancel = async () => {
+  cancelling.value = true
   try {
-    const response = await runWorkflowStreamApi(workflowId.value, inputs.value)
-
-    if (!response.ok) {
-      throw new Error('执行请求失败')
-    }
-
-    const reader = response.body?.getReader()
-    const decoder = new TextDecoder()
-
-    if (!reader) {
-      throw new Error('无法创建流读取器')
-    }
-
-    let buffer = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-
-      let eventEnd
-      while ((eventEnd = buffer.indexOf('\n\n')) >= 0) {
-        const eventText = buffer.substring(0, eventEnd)
-        buffer = buffer.substring(eventEnd + 2)
-
-        if (!eventText.trim()) continue
-
-        const lines = eventText.split('\n')
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6).trim())
-              executionEvents.value.push(data)
-
-              // 处理特定事件
-              if (data.event === 'workflow_started') {
-                currentRun.value = data.data?.run_id
-              } else if (data.event === 'workflow_finished') {
-                runStatus.value = data.data?.status || 'succeeded'
-                outputs.value = data.data?.outputs
-              } else if (data.event === 'error') {
-                runStatus.value = 'failed'
-                ElMessage.error(data.data?.error || '执行失败')
-              }
-            } catch (e) {
-              // 忽略解析错误
-            }
-          }
-        }
-      }
-    }
-  } catch (error: any) {
-    runStatus.value = 'failed'
-    ElMessage.error(error.message || '执行失败')
+    await cancelWorkflowRunApi(runId.value)
+    ElMessage.success('已取消运行')
+    await loadRunData()
+  } catch (error) {
+    ElMessage.error('取消失败')
   } finally {
-    running.value = false
+    cancelling.value = false
   }
 }
 
-// 状态类型
-const getStatusType = (status: string) => {
+const goBack = () => {
+  router.back()
+}
+
+const getStatusType = (status?: string) => {
   const types: Record<string, string> = {
     pending: 'info',
     running: 'warning',
     succeeded: 'success',
     failed: 'danger',
-    stopped: 'info'
+    cancelled: 'info',
+    skipped: 'info'
   }
-  return types[status] || 'info'
+  return types[status || ''] || 'info'
 }
 
-// 状态文本
-const getStatusText = (status: string) => {
+const getStatusText = (status?: string) => {
   const texts: Record<string, string> = {
-    pending: '待执行',
+    pending: '等待中',
     running: '运行中',
     succeeded: '成功',
     failed: '失败',
-    stopped: '已停止'
+    cancelled: '已取消',
+    skipped: '已跳过'
   }
-  return texts[status] || status
+  return texts[status || ''] || status
 }
 
-// 事件状态
-const getEventStatus = (event: any) => {
-  if (event.event === 'node_finished') {
-    return event.data?.status === 'succeeded' ? 'success' : 'error'
-  }
-  if (event.event === 'workflow_finished') {
-    return event.data?.status === 'succeeded' ? 'success' : 'error'
-  }
-  if (event.event === 'error') {
-    return 'error'
-  }
-  return 'running'
+const formatTime = (time?: string) => {
+  if (!time) return '-'
+  return new Date(time).toLocaleString('zh-CN')
 }
 
-// 事件标题
-const getEventTitle = (event: any) => {
-  const titles: Record<string, string> = {
-    workflow_started: '工作流开始',
-    workflow_finished: '工作流完成',
-    node_started: `节点开始: ${event.data?.title || event.data?.node_id}`,
-    node_running: `节点执行中: ${event.data?.title || event.data?.node_id}`,
-    node_finished: `节点完成: ${event.data?.title || event.data?.node_id}`,
-    error: '错误'
+const formatJson = (data: any) => {
+  if (!data) return '-'
+  try {
+    return JSON.stringify(data, null, 2)
+  } catch {
+    return String(data)
   }
-  return titles[event.event] || event.event
 }
-
-// 格式化事件时间
-const formatEventTime = (timestamp: string) => {
-  if (!timestamp) return ''
-  const date = new Date(timestamp)
-  return date.toLocaleTimeString('zh-CN')
-}
-
-// 格式化输出
-const formatOutput = (value: any) => {
-  if (typeof value === 'object') {
-    return JSON.stringify(value, null, 2)
-  }
-  return String(value)
-}
-
-onMounted(() => {
-  loadWorkflow()
-})
 </script>
 
 <style scoped lang="scss">
-.workflow-run {
-  height: 100vh;
+.workflow-run-page {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color-page);
+  background: #f5f7fa;
 }
 
-.run-toolbar {
+.run-header {
   height: 56px;
-  padding: 0 16px;
-  background: var(--el-bg-color);
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  background: white;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
-.toolbar-left {
+.header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
+}
 
-  .workflow-name {
-    font-weight: 600;
+.run-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
     font-size: 16px;
   }
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.time-info {
+  font-size: 13px;
+  color: #909399;
 }
 
 .run-main {
@@ -365,162 +321,145 @@ onMounted(() => {
   overflow: hidden;
 }
 
-.input-panel,
-.status-panel,
-.output-panel {
-  background: var(--el-bg-color);
+.node-list-panel {
+  width: 280px;
+  background: white;
+  border-right: 1px solid var(--el-border-color-light);
   display: flex;
   flex-direction: column;
-}
-
-.input-panel {
-  width: 300px;
-  border-right: 1px solid var(--el-border-color-light);
-}
-
-.status-panel {
-  flex: 1;
-  border-right: 1px solid var(--el-border-color-light);
-}
-
-.output-panel {
-  width: 400px;
 }
 
 .panel-header {
-  padding: 12px 16px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--el-border-color-light);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.panel-body {
-  flex: 1;
   padding: 16px;
-  overflow-y: auto;
+  font-weight: 600;
+  color: #303133;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
 
-.empty-state {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--el-text-color-placeholder);
-
-  p {
-    margin-top: 12px;
-    font-size: 14px;
-  }
-}
-
-.execution-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.timeline-item {
-  display: flex;
-  gap: 12px;
-}
-
-.timeline-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--el-color-info);
-  flex-shrink: 0;
-  margin-top: 4px;
-
-  &.success {
-    background: var(--el-color-success);
-  }
-
-  &.error {
-    background: var(--el-color-danger);
-  }
-
-  &.running {
-    background: var(--el-color-warning);
-    animation: pulse 1s infinite;
-  }
-}
-
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-.timeline-content {
+.node-list {
   flex: 1;
 }
 
-.event-header {
+.node-run-item {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+  transition: background 0.2s;
+
+  &:hover {
+    background: #f5f7fa;
+  }
+
+  &.active {
+    background: #ecf5ff;
+  }
 }
 
-.event-title {
-  font-weight: 500;
+.node-status {
+  font-size: 18px;
 }
 
-.event-time {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.event-meta {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-top: 4px;
-}
-
-.event-error {
-  margin-top: 4px;
-  padding: 8px;
-  background: var(--el-color-danger-light-9);
-  border-radius: 4px;
-  color: var(--el-color-danger);
-  font-size: 12px;
-}
-
-.output-content {
+.node-info {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.output-item {
-  background: var(--el-fill-color-light);
-  border-radius: 8px;
+  gap: 2px;
   overflow: hidden;
 }
 
-.output-key {
-  padding: 8px 12px;
-  background: var(--el-fill-color);
-  font-weight: 500;
+.node-id {
   font-size: 13px;
+  font-weight: 500;
+  color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.output-value {
+.node-type {
+  font-size: 11px;
+  color: #909399;
+}
+
+.node-time {
+  font-size: 11px;
+  color: #909399;
+}
+
+.detail-panel {
+  flex: 1;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.detail-header {
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--el-border-color-light);
+
+  h4 {
+    margin: 0;
+  }
+}
+
+.overview-panel {
+  width: 320px;
+  background: white;
+  border-left: 1px solid var(--el-border-color-light);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.overview-section {
+  padding: 16px;
+  border-bottom: 1px solid #f0f0f0;
+
+  h5 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: #606266;
+  }
+}
+
+.json-viewer {
+  background: #1e1e1e;
+  border-radius: 4px;
   padding: 12px;
+  overflow: auto;
+  max-height: 400px;
 
   pre {
     margin: 0;
+    font-size: 12px;
+    font-family: 'Monaco', 'Menlo', monospace;
+    color: #d4d4d4;
     white-space: pre-wrap;
     word-break: break-all;
-    font-size: 13px;
-    font-family: 'Monaco', 'Menlo', monospace;
+  }
+
+  &.small {
+    max-height: 200px;
   }
 }
+
+.error-message {
+  background: #fef0f0;
+  color: #f56c6c;
+  padding: 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
 </style>
+
+
+
 

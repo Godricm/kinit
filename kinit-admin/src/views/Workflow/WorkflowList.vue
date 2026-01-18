@@ -1,205 +1,234 @@
 <template>
-  <div class="workflow-list">
-    <!-- 工具栏 -->
-    <div class="toolbar">
-      <el-button type="primary" @click="handleCreate">
-        <el-icon><Plus /></el-icon>
-        新建工作流
-      </el-button>
-      <el-button @click="handleRefresh">
-        <el-icon><Refresh /></el-icon>
-        刷新
-      </el-button>
+  <ContentWrap>
+    <!-- 搜索栏 -->
+    <div class="search-bar">
+      <el-input
+        v-model="searchName"
+        placeholder="搜索工作流名称"
+        :prefix-icon="Search"
+        clearable
+        style="width: 240px"
+        @keyup.enter="handleSearch"
+      />
+      <el-select v-model="searchStatus" placeholder="状态" clearable style="width: 120px">
+        <el-option label="草稿" value="draft" />
+        <el-option label="已发布" value="published" />
+        <el-option label="已归档" value="archived" />
+      </el-select>
+      <el-button type="primary" @click="handleSearch">搜索</el-button>
+      <el-button type="primary" :icon="Plus" @click="handleCreate">新建工作流</el-button>
     </div>
 
-    <!-- 工作流卡片列表 -->
-    <div class="workflow-grid">
-      <div
-        v-for="workflow in workflows"
-        :key="workflow.id"
-        class="workflow-card"
-        @click="handleEdit(workflow)"
-      >
-        <div class="card-header">
-          <div class="card-icon">
-            <el-icon :size="32">
-              <component :is="workflow.icon || 'Operation'" />
-            </el-icon>
-          </div>
-          <div class="card-info">
-            <div class="card-title">{{ workflow.name }}</div>
-            <div class="card-desc">{{ workflow.description || '暂无描述' }}</div>
-          </div>
-          <el-dropdown @command="(cmd: string) => handleCommand(cmd, workflow)">
-            <el-button text @click.stop>
-              <el-icon><MoreFilled /></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="edit">编辑</el-dropdown-item>
-                <el-dropdown-item command="run" :disabled="workflow.current_version === 0">
-                  运行
-                </el-dropdown-item>
-                <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-        <div class="card-footer">
-          <el-tag :type="getStatusType(workflow.status)" size="small">
-            {{ getStatusText(workflow.status) }}
-          </el-tag>
-          <span class="version" v-if="workflow.current_version > 0">
-            v{{ workflow.current_version }}
-          </span>
-          <span class="time">{{ formatTime(workflow.update_datetime) }}</span>
-        </div>
-      </div>
+    <!-- 工作流列表 -->
+    <el-table :data="workflows" v-loading="loading" style="width: 100%">
+      <el-table-column prop="id" label="ID" width="80" />
+      <el-table-column prop="name" label="名称" min-width="200">
+        <template #default="{ row }">
+          <el-link type="primary" @click="handleEdit(row)">{{ row.name }}</el-link>
+        </template>
+      </el-table-column>
+      <el-table-column prop="description" label="描述" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="getStatusType(row.status)">{{ getStatusText(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="current_version" label="版本" width="100">
+        <template #default="{ row }">
+          {{ row.current_version || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="updated_at" label="更新时间" width="180">
+        <template #default="{ row }">
+          {{ formatTime(row.updated_at) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="240" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="handleEdit(row)">编辑</el-button>
+          <el-button link type="success" @click="handleRun(row)" :disabled="row.status !== 'published'">
+            运行
+          </el-button>
+          <el-button link type="info" @click="handleVersions(row)">版本</el-button>
+          <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
 
-      <!-- 空状态 -->
-      <div v-if="!loading && workflows.length === 0" class="empty-state">
-        <el-empty description="暂无工作流">
-          <el-button type="primary" @click="handleCreate">新建工作流</el-button>
-        </el-empty>
-      </div>
+    <!-- 分页 -->
+    <div class="pagination-wrapper">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @size-change="loadWorkflows"
+        @current-change="loadWorkflows"
+      />
     </div>
 
-    <!-- 创建弹窗 -->
-    <el-dialog v-model="createDialogVisible" title="新建工作流" width="500px">
-      <el-form :model="createForm" label-width="80px">
-        <el-form-item label="名称" required>
-          <el-input v-model="createForm.name" placeholder="请输入工作流名称" />
-        </el-form-item>
-        <el-form-item label="描述">
-          <el-input
-            v-model="createForm.description"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入工作流描述"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="createDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmCreate" :loading="creating">创建</el-button>
-      </template>
+    <!-- 版本历史对话框 -->
+    <el-dialog v-model="versionDialogVisible" title="版本历史" width="700px">
+      <el-table :data="versions" v-loading="versionsLoading">
+        <el-table-column prop="version" label="版本" width="120" />
+        <el-table-column prop="changelog" label="变更说明" />
+        <el-table-column prop="created_at" label="发布时间" width="180">
+          <template #default="{ row }">
+            {{ formatTime(row.created_at) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="handleRollback(row)">回滚</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-dialog>
-  </div>
+  </ContentWrap>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh, MoreFilled, Operation } from '@element-plus/icons-vue'
+import { Search, Plus } from '@element-plus/icons-vue'
+import { ContentWrap } from '@/components/ContentWrap'
+
 import {
-  getWorkflowListApi,
-  createWorkflowApi,
+  getWorkflowsApi,
   deleteWorkflowApi,
-  type Workflow
+  getWorkflowVersionsApi,
+  rollbackWorkflowApi,
+  type Workflow,
+  type WorkflowVersion
 } from '@/api/workflow'
 
 const router = useRouter()
 
-const workflows = ref<Workflow[]>([])
+// 状态
 const loading = ref(false)
-const createDialogVisible = ref(false)
-const creating = ref(false)
+const workflows = ref<Workflow[]>([])
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const searchName = ref('')
+const searchStatus = ref('')
 
-const createForm = ref({
-  name: '',
-  description: ''
+// 版本相关
+const versionDialogVisible = ref(false)
+const versionsLoading = ref(false)
+const versions = ref<WorkflowVersion[]>([])
+const currentWorkflowId = ref<number | null>(null)
+
+onMounted(() => {
+  loadWorkflows()
 })
 
-// 加载工作流列表
 const loadWorkflows = async () => {
   loading.value = true
   try {
-    const res = await getWorkflowListApi({ page: 1, limit: 100 })
+    const res = await getWorkflowsApi({
+      page: page.value,
+      limit: pageSize.value,
+      name: searchName.value || undefined,
+      status: searchStatus.value || undefined
+    })
     if (res.code === 200) {
       workflows.value = res.data || []
+      total.value = res.total || 0
     }
   } catch (error) {
-    console.error('加载工作流失败:', error)
+    console.error('加载工作流列表失败:', error)
   } finally {
     loading.value = false
   }
 }
 
-// 创建工作流
-const handleCreate = () => {
-  createForm.value = { name: '', description: '' }
-  createDialogVisible.value = true
-}
-
-const confirmCreate = async () => {
-  if (!createForm.value.name.trim()) {
-    ElMessage.warning('请输入工作流名称')
-    return
-  }
-
-  creating.value = true
-  try {
-    const res = await createWorkflowApi({
-      name: createForm.value.name.trim(),
-      description: createForm.value.description.trim()
-    })
-    if (res.code === 200) {
-      ElMessage.success('创建成功')
-      createDialogVisible.value = false
-      // 跳转到编辑页面
-      router.push(`/workflow/${res.data.id}/edit`)
-    }
-  } catch (error) {
-    ElMessage.error('创建失败')
-  } finally {
-    creating.value = false
-  }
-}
-
-// 编辑工作流
-const handleEdit = (workflow: Workflow) => {
-  router.push(`/workflow/${workflow.id}/edit`)
-}
-
-// 刷新
-const handleRefresh = () => {
+const handleSearch = () => {
+  page.value = 1
   loadWorkflows()
 }
 
-// 下拉菜单命令
-const handleCommand = async (command: string, workflow: Workflow) => {
-  if (command === 'edit') {
-    handleEdit(workflow)
-  } else if (command === 'run') {
-    router.push(`/workflow/${workflow.id}/run`)
-  } else if (command === 'delete') {
-    try {
-      await ElMessageBox.confirm('确定要删除这个工作流吗？', '删除确认', {
-        type: 'warning'
-      })
-      const res = await deleteWorkflowApi(workflow.id)
-      if (res.code === 200) {
-        ElMessage.success('删除成功')
-        loadWorkflows()
-      }
-    } catch {
-      // 取消删除
+const handleCreate = () => {
+  router.push({ name: 'WorkflowEditor' })
+}
+
+const handleEdit = (row: Workflow) => {
+  router.push({ name: 'WorkflowEditor', params: { id: row.id } })
+}
+
+const handleRun = (row: Workflow) => {
+  router.push({ name: 'WorkflowEditor', params: { id: row.id } })
+  // 实际上应该打开运行对话框，这里简化为跳转到编辑器
+}
+
+const handleVersions = async (row: Workflow) => {
+  currentWorkflowId.value = row.id
+  versionDialogVisible.value = true
+  versionsLoading.value = true
+  try {
+    const res = await getWorkflowVersionsApi(row.id)
+    if (res.code === 200) {
+      versions.value = res.data || []
+    }
+  } catch (error) {
+    console.error('加载版本历史失败:', error)
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+const handleRollback = async (row: WorkflowVersion) => {
+  if (!currentWorkflowId.value) return
+
+  try {
+    await ElMessageBox.confirm(`确定要回滚到版本 ${row.version} 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    const res = await rollbackWorkflowApi(currentWorkflowId.value, row.version)
+    if (res.code === 200) {
+      ElMessage.success(`已回滚到版本 ${row.version}`)
+      versionDialogVisible.value = false
+      loadWorkflows()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('回滚失败')
     }
   }
 }
 
-// 状态类型
+const handleDelete = async (row: Workflow) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这个工作流吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await deleteWorkflowApi(row.id)
+    ElMessage.success('删除成功')
+    loadWorkflows()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
 const getStatusType = (status: string) => {
   const types: Record<string, string> = {
-    draft: 'info',
+    draft: 'warning',
     published: 'success',
-    archived: 'warning'
+    archived: 'info'
   }
   return types[status] || 'info'
 }
 
-// 状态文本
 const getStatusText = (status: string) => {
   const texts: Record<string, string> = {
     draft: '草稿',
@@ -209,116 +238,22 @@ const getStatusText = (status: string) => {
   return texts[status] || status
 }
 
-// 格式化时间
-const formatTime = (time: string) => {
-  if (!time) return ''
-  const date = new Date(time)
-  return date.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+const formatTime = (time?: string) => {
+  if (!time) return '-'
+  return new Date(time).toLocaleString('zh-CN')
 }
-
-onMounted(() => {
-  loadWorkflows()
-})
 </script>
 
 <style scoped lang="scss">
-.workflow-list {
-  padding: 20px;
-}
-
-.toolbar {
-  margin-bottom: 20px;
+.search-bar {
   display: flex;
-  gap: 10px;
-}
-
-.workflow-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
-}
-
-.workflow-card {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  padding: 16px;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: var(--el-color-primary);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.card-header {
-  display: flex;
-  align-items: flex-start;
   gap: 12px;
+  margin-bottom: 16px;
 }
 
-.card-icon {
-  width: 48px;
-  height: 48px;
-  background: var(--el-color-primary-light-9);
-  border-radius: 8px;
+.pagination-wrapper {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.card-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.card-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  margin-bottom: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-desc {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-footer {
+  justify-content: flex-end;
   margin-top: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  .version {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .time {
-    font-size: 12px;
-    color: var(--el-text-color-placeholder);
-    margin-left: auto;
-  }
-}
-
-.empty-state {
-  grid-column: 1 / -1;
-  padding: 60px 0;
 }
 </style>
-

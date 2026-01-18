@@ -1,148 +1,6 @@
-/**
- * 工作流 API
- */
 import request from '@/config/axios'
 
-// ========== 工作流管理 ==========
-
-/**
- * 获取工作流列表
- */
-export const getWorkflowListApi = (params: { status?: string; page?: number; limit?: number }) => {
-  return request.get({ url: '/workflow/list', params })
-}
-
-/**
- * 创建工作流
- */
-export const createWorkflowApi = (data: {
-  name: string
-  description?: string
-  icon?: string
-  draft_graph?: Record<string, any>
-}) => {
-  return request.post({ url: '/workflow', data })
-}
-
-/**
- * 获取工作流详情
- */
-export const getWorkflowApi = (workflowId: number) => {
-  return request.get({ url: `/workflow/${workflowId}` })
-}
-
-/**
- * 更新工作流
- */
-export const updateWorkflowApi = (
-  workflowId: number,
-  data: {
-    name?: string
-    description?: string
-    icon?: string
-    draft_graph?: Record<string, any>
-  }
-) => {
-  return request.put({ url: `/workflow/${workflowId}`, data })
-}
-
-/**
- * 保存草稿
- */
-export const saveDraftApi = (workflowId: number, draft_graph: Record<string, any>) => {
-  return request.put({ url: `/workflow/${workflowId}/draft`, data: draft_graph })
-}
-
-/**
- * 发布工作流
- */
-export const publishWorkflowApi = (workflowId: number, change_message?: string) => {
-  return request.post({ url: `/workflow/${workflowId}/publish`, data: { change_message } })
-}
-
-/**
- * 删除工作流
- */
-export const deleteWorkflowApi = (workflowId: number) => {
-  return request.delete({ url: `/workflow/${workflowId}` })
-}
-
-/**
- * 获取版本历史
- */
-export const getWorkflowVersionsApi = (
-  workflowId: number,
-  params?: { page?: number; limit?: number }
-) => {
-  return request.get({ url: `/workflow/${workflowId}/versions`, params })
-}
-
-/**
- * 获取特定版本
- */
-export const getWorkflowVersionApi = (workflowId: number, version: number) => {
-  return request.get({ url: `/workflow/${workflowId}/versions/${version}` })
-}
-
-/**
- * 回滚到指定版本
- */
-export const restoreWorkflowVersionApi = (workflowId: number, version: number) => {
-  return request.post({ url: `/workflow/${workflowId}/versions/${version}/restore` })
-}
-
-// ========== 工作流执行 ==========
-
-/**
- * 执行工作流
- */
-export const runWorkflowApi = (workflowId: number, inputs?: Record<string, any>) => {
-  return request.post({ url: `/workflow/${workflowId}/run`, data: { inputs } })
-}
-
-/**
- * 流式执行工作流（返回 fetch Response 用于 SSE）
- */
-export const runWorkflowStreamApi = async (
-  workflowId: number,
-  inputs?: Record<string, any>
-): Promise<Response> => {
-  const token = localStorage.getItem('token') || ''
-  return fetch(`/api/workflow/${workflowId}/run/stream`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ inputs })
-  })
-}
-
-/**
- * 获取执行记录
- */
-export const getWorkflowRunApi = (runId: string) => {
-  return request.get({ url: `/workflow/run/${runId}` })
-}
-
-/**
- * 停止执行
- */
-export const stopWorkflowRunApi = (runId: string) => {
-  return request.post({ url: `/workflow/run/${runId}/stop` })
-}
-
-/**
- * 获取执行历史
- */
-export const getWorkflowRunsApi = (
-  workflowId: number,
-  params?: { status?: string; page?: number; limit?: number }
-) => {
-  return request.get({ url: `/workflow/${workflowId}/runs`, params })
-}
-
-// ========== 类型定义 ==========
+// ==================== 类型定义 ====================
 
 export interface WorkflowNode {
   id: string
@@ -162,49 +20,255 @@ export interface WorkflowEdge {
 export interface WorkflowGraph {
   nodes: WorkflowNode[]
   edges: WorkflowEdge[]
-  viewport?: { x: number; y: number; zoom: number }
 }
 
 export interface Workflow {
   id: number
-  uuid: string
   name: string
   description?: string
-  icon?: string
   status: 'draft' | 'published' | 'archived'
-  current_version: number
+  current_version?: string
   draft_graph?: WorkflowGraph
-  environment_vars?: Record<string, any>
+  published_graph?: WorkflowGraph
   features?: Record<string, any>
-  created_by: number
-  create_datetime: string
-  update_datetime: string
+  environment_vars?: Record<string, string>
+  created_at: string
+  updated_at: string
 }
 
 export interface WorkflowVersion {
   id: number
-  version: number
+  workflow_id: number
+  version: string
   graph: WorkflowGraph
-  change_message?: string
-  is_current: boolean
-  created_by: number
+  changelog?: string
   created_at: string
 }
 
 export interface WorkflowRun {
   id: number
-  uuid: string
   workflow_id: number
-  workflow_version: number
-  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'stopped'
+  workflow_version?: string
+  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   inputs?: Record<string, any>
   outputs?: Record<string, any>
-  error?: string
-  elapsed_time?: number
-  total_tokens: number
-  total_steps: number
-  trigger_type: string
+  error_message?: string
   started_at?: string
   finished_at?: string
+  created_at: string
 }
 
+export interface WorkflowRunNode {
+  id: number
+  run_id: number
+  node_id: string
+  node_type: string
+  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'
+  inputs?: Record<string, any>
+  outputs?: Record<string, any>
+  error_message?: string
+  started_at?: string
+  finished_at?: string
+  elapsed_ms?: number
+}
+
+// ==================== 工作流管理 ====================
+
+/**
+ * 获取工作流列表
+ */
+export const getWorkflowsApi = (params?: {
+  page?: number
+  limit?: number
+  status?: string
+  name?: string
+}) => {
+  return request.get<IResponse<Workflow[]>>({
+    url: '/workflow',
+    params
+  })
+}
+
+/**
+ * 获取工作流详情
+ */
+export const getWorkflowApi = (id: number) => {
+  return request.get<IResponse<Workflow>>({
+    url: `/workflow/${id}`
+  })
+}
+
+/**
+ * 创建工作流
+ */
+export const createWorkflowApi = (data: {
+  name: string
+  description?: string
+  draft_graph?: WorkflowGraph
+}) => {
+  return request.post<IResponse<Workflow>>({
+    url: '/workflow',
+    data
+  })
+}
+
+/**
+ * 更新工作流草稿
+ */
+export const updateWorkflowDraftApi = (
+  id: number,
+  data: {
+    name?: string
+    description?: string
+    draft_graph?: WorkflowGraph
+    features?: Record<string, any>
+    environment_vars?: Record<string, string>
+  }
+) => {
+  return request.put<IResponse<Workflow>>({
+    url: `/workflow/${id}/draft`,
+    data
+  })
+}
+
+/**
+ * 发布工作流
+ */
+export const publishWorkflowApi = (id: number, changelog?: string) => {
+  return request.post<IResponse<{ version: string }>>({
+    url: `/workflow/${id}/publish`,
+    data: { changelog }
+  })
+}
+
+/**
+ * 删除工作流
+ */
+export const deleteWorkflowApi = (id: number) => {
+  return request.delete<IResponse<null>>({
+    url: `/workflow/${id}`
+  })
+}
+
+/**
+ * 归档工作流
+ */
+export const archiveWorkflowApi = (id: number) => {
+  return request.post<IResponse<null>>({
+    url: `/workflow/${id}/archive`
+  })
+}
+
+// ==================== 版本管理 ====================
+
+/**
+ * 获取工作流版本历史
+ */
+export const getWorkflowVersionsApi = (workflowId: number) => {
+  return request.get<IResponse<WorkflowVersion[]>>({
+    url: `/workflow/${workflowId}/versions`
+  })
+}
+
+/**
+ * 获取指定版本
+ */
+export const getWorkflowVersionApi = (workflowId: number, version: string) => {
+  return request.get<IResponse<WorkflowVersion>>({
+    url: `/workflow/${workflowId}/versions/${version}`
+  })
+}
+
+/**
+ * 回滚到指定版本
+ */
+export const rollbackWorkflowApi = (workflowId: number, version: string) => {
+  return request.post<IResponse<{ version: string }>>({
+    url: `/workflow/${workflowId}/rollback`,
+    data: { version }
+  })
+}
+
+// ==================== 工作流执行 ====================
+
+/**
+ * 运行工作流
+ */
+export const runWorkflowApi = (
+  id: number,
+  data: {
+    inputs?: Record<string, any>
+    version?: string
+  }
+) => {
+  return request.post<IResponse<{ run_id: number }>>({
+    url: `/workflow/${id}/run`,
+    data
+  })
+}
+
+/**
+ * 流式运行工作流
+ */
+export const runWorkflowStreamApi = async (
+  id: number,
+  data: {
+    inputs?: Record<string, any>
+    version?: string
+  }
+): Promise<Response> => {
+  const baseURL = import.meta.env.VITE_API_BASE_PATH || '/api'
+  const response = await fetch(`${baseURL}/workflow/${id}/run/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+    },
+    body: JSON.stringify(data)
+  })
+  return response
+}
+
+/**
+ * 获取运行状态
+ */
+export const getWorkflowRunApi = (runId: number) => {
+  return request.get<IResponse<WorkflowRun>>({
+    url: `/workflow/run/${runId}`
+  })
+}
+
+/**
+ * 获取运行历史
+ */
+export const getWorkflowRunsApi = (
+  workflowId: number,
+  params?: {
+    page?: number
+    limit?: number
+    status?: string
+  }
+) => {
+  return request.get<IResponse<WorkflowRun[]>>({
+    url: `/workflow/${workflowId}/runs`,
+    params
+  })
+}
+
+/**
+ * 获取运行节点详情
+ */
+export const getWorkflowRunNodesApi = (runId: number) => {
+  return request.get<IResponse<WorkflowRunNode[]>>({
+    url: `/workflow/run/${runId}/nodes`
+  })
+}
+
+/**
+ * 取消运行
+ */
+export const cancelWorkflowRunApi = (runId: number) => {
+  return request.post<IResponse<null>>({
+    url: `/workflow/run/${runId}/cancel`
+  })
+}
