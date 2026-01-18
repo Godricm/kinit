@@ -473,7 +473,7 @@ pnpm run build:pro
 
 - 访问地址：http://localhost:5000 (默认为此地址，如有修改请按照配置文件)
 - 账号：`15020221010` 密码：`kinit2022`
-- 接口地址：http://localhost:9000/docs (默认为此地址，如有修改请按照配置文件)
+- 接口地址：http://localhost:8000/docs (默认为此地址，如有修改请按照配置文件)
 
 ## Docker Compose 生产环境部署
 
@@ -617,7 +617,7 @@ docker-compose ps -a
 
 - 访问地址：http://localhost (默认为此地址，如有修改请按照配置文件)
 - 账号：`15020221010` 密码：`kinit2022`
-- 接口地址：http://localhost:9000/docs (默认为此地址，如有修改请按照配置文件)
+- 接口地址：http://localhost:8000/docs (默认为此地址，如有修改请按照配置文件)
 
 ## 如何贡献
 

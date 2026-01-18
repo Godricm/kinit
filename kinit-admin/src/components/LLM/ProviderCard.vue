@@ -94,48 +94,126 @@
         </div>
         <div class="model-list-content" v-loading="loading">
           <div class="model-item" v-for="model in modelList" :key="model.id">
-            <div class="model-name">{{ model.model_name || model.model_id }}</div>
-            <el-tag :type="model.is_enabled ? 'success' : 'info'" size="small">
-              {{ model.is_enabled ? '启用' : '禁用' }}
-            </el-tag>
+            <div class="model-info">
+              <div class="model-header">
+                <div class="model-name">{{ model.model_name || model.model_id }}</div>
+                <el-tag
+                  v-if="model.model_type"
+                  size="small"
+                  :type="getModelTypeTagType(model.model_type)"
+                  class="model-type-tag"
+                >
+                  {{ getModelTypeText(model.model_type) }}
+                </el-tag>
+                <el-tag v-else size="small" type="info" class="model-type-tag"> 未知 </el-tag>
+              </div>
+              <div class="model-meta">
+                <span class="model-id">ID: {{ model.model_id }}</span>
+                <el-tag :type="model.is_enabled ? 'success' : 'info'" size="small" effect="plain">
+                  {{ model.is_enabled ? '启用' : '禁用' }}
+                </el-tag>
+              </div>
+            </div>
+            <div class="model-actions">
+              <el-switch
+                v-model="model.is_enabled"
+                :active-value="true"
+                :inactive-value="false"
+                @change="handleToggleModelEnabled(model)"
+                style="margin-right: 8px"
+              />
+              <el-button link size="small" @click="handleEditModel(model)">
+                <el-icon><Edit /></el-icon>
+                编辑
+              </el-button>
+            </div>
           </div>
           <div class="empty-models" v-if="!loading && modelList.length === 0"> 暂无模型 </div>
         </div>
       </div>
     </transition>
 
-    <!-- 添加模型对话框 - 使用 append-to-body 确保正确的层级 -->
+    <!-- 添加/编辑模型对话框 -->
     <el-dialog
-      v-model="addModelDialogVisible"
-      title="添加模型"
-      width="500px"
+      v-model="modelDialogVisible"
+      :title="modelDialogTitle"
+      width="600px"
       append-to-body
       :close-on-click-modal="false"
     >
-      <el-form :model="addModelForm" label-width="100px">
+      <el-form :model="modelForm" label-width="120px">
         <el-form-item label="模型ID" required>
-          <el-input v-model="addModelForm.model_id" placeholder="如：gpt-4, claude-3-sonnet" />
+          <el-input
+            v-model="modelForm.model_id"
+            placeholder="如：gpt-4, claude-3-sonnet"
+            :disabled="isEditMode"
+          />
+          <div class="form-tip">模型ID不可修改</div>
         </el-form-item>
         <el-form-item label="模型名称" required>
-          <el-input v-model="addModelForm.model_name" placeholder="模型显示名称" />
+          <el-input v-model="modelForm.model_name" placeholder="模型显示名称" />
         </el-form-item>
-        <el-form-item label="模型类型">
-          <el-select v-model="addModelForm.model_type" style="width: 100%">
-            <el-option label="文本" value="text" />
-            <el-option label="向量" value="embedding" />
-            <el-option label="图像" value="image" />
+        <el-form-item label="模型类型" required>
+          <el-select v-model="modelForm.model_type" style="width: 100%">
+            <el-option label="文本生成 (text)" value="text">
+              <div>
+                <div style="font-weight: 500">文本生成</div>
+                <div style="font-size: 12px; color: #909399">用于对话、推理、文本生成的LLM模型</div>
+              </div>
+            </el-option>
+            <el-option label="向量嵌入 (embedding)" value="embedding">
+              <div>
+                <div style="font-weight: 500">向量嵌入</div>
+                <div style="font-size: 12px; color: #909399">用于文本向量化的Embedding模型</div>
+              </div>
+            </el-option>
+            <el-option label="重排序 (rerank)" value="rerank">
+              <div>
+                <div style="font-weight: 500">重排序</div>
+                <div style="font-size: 12px; color: #909399">用于检索结果重排序的模型</div>
+              </div>
+            </el-option>
+            <el-option label="音频处理 (audio)" value="audio">
+              <div>
+                <div style="font-weight: 500">音频处理</div>
+                <div style="font-size: 12px; color: #909399">用于音频分析、处理的模型</div>
+              </div>
+            </el-option>
+            <el-option label="视频处理 (video)" value="video">
+              <div>
+                <div style="font-weight: 500">视频处理</div>
+                <div style="font-size: 12px; color: #909399">用于视频分析、处理的模型</div>
+              </div>
+            </el-option>
+            <el-option label="语音识别 (speech)" value="speech">
+              <div>
+                <div style="font-weight: 500">语音识别</div>
+                <div style="font-size: 12px; color: #909399">用于语音转文字的ASR模型</div>
+              </div>
+            </el-option>
+            <el-option label="文本转语音 (tts)" value="tts">
+              <div>
+                <div style="font-weight: 500">文本转语音</div>
+                <div style="font-size: 12px; color: #909399">用于文字转语音的TTS模型</div>
+              </div>
+            </el-option>
+            <el-option label="图像生成 (image)" value="image">
+              <div>
+                <div style="font-weight: 500">图像生成</div>
+                <div style="font-size: 12px; color: #909399">用于图像生成的模型</div>
+              </div>
+            </el-option>
           </el-select>
+          <div class="form-tip">同步时自动识别可能不准确，请根据实际情况调整</div>
         </el-form-item>
         <el-form-item label="是否启用">
-          <el-select v-model="addModelForm.is_enabled" style="width: 100%">
-            <el-option :label="true" :value="true">启用</el-option>
-            <el-option :label="false" :value="false">禁用</el-option>
-          </el-select>
+          <el-switch v-model="modelForm.is_enabled" :active-value="true" :inactive-value="false" />
+          <div class="form-tip">控制模型是否在系统中可用</div>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="addModelDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="addModelLoading" @click="handleSaveModel">
+        <el-button @click="modelDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="modelDialogLoading" @click="handleSaveModel">
           确定
         </el-button>
       </template>
@@ -169,12 +247,14 @@ import {
   ElInput,
   ElSelect,
   ElOption,
-  ElMessageBox
+  ElMessageBox,
+  ElSwitch
 } from 'element-plus'
 import {
   getProviderModelListApi,
   syncProviderModelsApi,
-  createProviderModelApi
+  createProviderModelApi,
+  updateModelApi
 } from '@/api/llm/model'
 
 interface Props {
@@ -201,18 +281,22 @@ const emit = defineEmits<{
 const collapsed = ref(true)
 const loading = ref(false)
 const modelList = ref<any[]>([])
-const addModelDialogVisible = ref(false)
-const addModelLoading = ref(false)
+const modelDialogVisible = ref(false)
+const modelDialogLoading = ref(false)
+const isEditMode = ref(false)
+const editingModelId = ref<number | null>(null)
 
 const hasModelList = computed(() => modelList.value.length > 0)
 
-// 添加模型的表单
-const addModelForm = reactive({
+// 模型表单（用于添加和编辑）
+const modelForm = reactive({
   model_id: '',
   model_name: '',
   model_type: 'text',
   is_enabled: true
 })
+
+const modelDialogTitle = computed(() => (isEditMode.value ? '编辑模型' : '添加模型'))
 
 const handleCommand = (command: string) => {
   switch (command) {
@@ -273,49 +357,100 @@ const handleSyncModels = async () => {
 
 const handleAddModel = () => {
   // 重置表单
-  addModelForm.model_id = ''
-  addModelForm.model_name = ''
-  addModelForm.model_type = 'text'
-  addModelForm.is_enabled = true
-  addModelDialogVisible.value = true
+  isEditMode.value = false
+  editingModelId.value = null
+  modelForm.model_id = ''
+  modelForm.model_name = ''
+  modelForm.model_type = 'text'
+  modelForm.is_enabled = true
+  modelDialogVisible.value = true
+}
+
+const handleToggleModelEnabled = async (model: any) => {
+  // 保存新状态（开关已经通过 v-model 更新了）
+  const newEnabledState = model.is_enabled
+  try {
+    const res = await updateModelApi(model.id, {
+      is_enabled: newEnabledState
+    })
+    if (res.code === 200) {
+      ElMessage.success(newEnabledState ? '模型已启用' : '模型已禁用')
+    } else {
+      // 如果更新失败，恢复原状态
+      model.is_enabled = !newEnabledState
+      ElMessage.error(res.message || '操作失败')
+    }
+  } catch (error: any) {
+    // 如果更新失败，恢复原状态
+    model.is_enabled = !newEnabledState
+    ElMessage.error(error.message || '操作失败')
+  }
+}
+
+const handleEditModel = (model: any) => {
+  // 填充表单
+  isEditMode.value = true
+  editingModelId.value = model.id
+  modelForm.model_id = model.model_id
+  modelForm.model_name = model.model_name || model.model_id
+  modelForm.model_type = model.model_type || 'text'
+  // 确保 is_enabled 是布尔值
+  modelForm.is_enabled = Boolean(model.is_enabled)
+  modelDialogVisible.value = true
 }
 
 const handleSaveModel = async () => {
   // 验证表单
-  if (!addModelForm.model_id || !addModelForm.model_name) {
+  if (!modelForm.model_id || !modelForm.model_name) {
     ElMessage.warning('请填写模型ID和模型名称')
     return
   }
 
-  // 检查 model_id 是否已存在
-  const existingModel = modelList.value.find((m) => m.model_id === addModelForm.model_id)
-  if (existingModel) {
-    ElMessage.warning(`模型 ID "${addModelForm.model_id}" 已存在`)
+  if (!modelForm.model_type) {
+    ElMessage.warning('请选择模型类型')
     return
   }
 
-  addModelLoading.value = true
+  modelDialogLoading.value = true
   try {
-    const res = await createProviderModelApi(Number(props.provider.id), {
-      provider_id: Number(props.provider.id),
-      model_id: addModelForm.model_id,
-      model_name: addModelForm.model_name,
-      model_type: addModelForm.model_type,
-      is_enabled: addModelForm.is_enabled
-    })
+    let res
+    if (isEditMode.value && editingModelId.value) {
+      // 编辑模式
+      res = await updateModelApi(editingModelId.value, {
+        model_name: modelForm.model_name,
+        model_type: modelForm.model_type,
+        is_enabled: modelForm.is_enabled
+      })
+    } else {
+      // 添加模式
+      // 检查 model_id 是否已存在
+      const existingModel = modelList.value.find((m) => m.model_id === modelForm.model_id)
+      if (existingModel) {
+        ElMessage.warning(`模型 ID "${modelForm.model_id}" 已存在`)
+        return
+      }
+
+      res = await createProviderModelApi(Number(props.provider.id), {
+        provider_id: Number(props.provider.id),
+        model_id: modelForm.model_id,
+        model_name: modelForm.model_name,
+        model_type: modelForm.model_type,
+        is_enabled: modelForm.is_enabled
+      })
+    }
 
     if (res.code === 200) {
-      ElMessage.success('模型添加成功')
-      addModelDialogVisible.value = false
+      ElMessage.success(isEditMode.value ? '模型更新成功' : '模型添加成功')
+      modelDialogVisible.value = false
       // 重新加载模型列表
       await loadModelList()
     } else {
-      ElMessage.error(res.message || '模型添加失败')
+      ElMessage.error(res.message || (isEditMode.value ? '模型更新失败' : '模型添加失败'))
     }
   } catch (error: any) {
-    ElMessage.error(error.message || '模型添加失败')
+    ElMessage.error(error.message || (isEditMode.value ? '模型更新失败' : '模型添加失败'))
   } finally {
-    addModelLoading.value = false
+    modelDialogLoading.value = false
   }
 }
 
@@ -348,6 +483,36 @@ const getTypeText = (type: string): string => {
     custom: '自定义'
   }
   return typeMap[type] || type
+}
+
+const getModelTypeText = (modelType: string | undefined | null): string => {
+  if (!modelType) return '未知'
+  const typeMap: Record<string, string> = {
+    text: '文本',
+    embedding: '向量',
+    rerank: '重排序',
+    audio: '音频',
+    video: '视频',
+    speech: '语音识别',
+    tts: '文本转语音',
+    image: '图像'
+  }
+  return typeMap[modelType] || modelType
+}
+
+const getModelTypeTagType = (modelType: string | undefined | null): string => {
+  if (!modelType) return 'info'
+  const typeMap: Record<string, string> = {
+    text: 'primary',
+    embedding: 'success',
+    rerank: 'warning',
+    audio: 'info',
+    video: 'info',
+    speech: 'info',
+    tts: 'info',
+    image: 'warning'
+  }
+  return typeMap[modelType] || 'info'
 }
 </script>
 
@@ -529,17 +694,57 @@ const getTypeText = (type: string): string => {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: var(--spacing-sm);
+        padding: var(--spacing-md);
         border-radius: var(--border-radius-md);
         margin-bottom: var(--spacing-xs);
+        border: 1px solid var(--border-lighter);
+        transition: all 0.2s;
 
         &:hover {
           background: var(--state-base-hover);
+          border-color: var(--color-primary-light-5);
         }
 
-        .model-name {
-          font-size: 14px;
-          color: var(--text-primary);
+        .model-info {
+          flex: 1;
+          min-width: 0;
+
+          .model-header {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-sm);
+            margin-bottom: var(--spacing-xs);
+
+            .model-name {
+              font-size: 15px;
+              font-weight: 500;
+              color: var(--text-primary);
+            }
+
+            .model-type-tag {
+              font-weight: 500;
+              font-size: 12px;
+            }
+          }
+
+          .model-meta {
+            display: flex;
+            gap: var(--spacing-sm);
+            align-items: center;
+            font-size: 12px;
+
+            .model-id {
+              color: var(--text-secondary);
+              font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            }
+          }
+        }
+
+        .model-actions {
+          display: flex;
+          align-items: center;
+          gap: var(--spacing-xs);
+          flex-shrink: 0;
         }
       }
 
@@ -614,5 +819,12 @@ const getTypeText = (type: string): string => {
 .expand-leave-from {
   max-height: 800px;
   opacity: 1;
+}
+
+.form-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+  line-height: 1.4;
 }
 </style>

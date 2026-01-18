@@ -26,7 +26,8 @@ class Dataset(BaseModel):
     indexing_technique: Mapped[str | None] = mapped_column(String(50), comment='索引技术：high_quality/economy')
     embedding_model: Mapped[str | None] = mapped_column(String(255), comment='嵌入模型')
     embedding_model_provider: Mapped[str | None] = mapped_column(String(255), comment='嵌入模型提供商')
-    permission: Mapped[str] = mapped_column(String(50), default="only_me", comment='权限：only_me/all_team/partial')
+    # TODO: 权限功能待实现，目前默认公开
+    permission: Mapped[str] = mapped_column(String(50), default="public", comment='权限：public(公开) - 待实现更多权限类型')
     data_source_type: Mapped[str] = mapped_column(String(50), comment='数据源类型：manual/website/api')
     document_count: Mapped[int] = mapped_column(Integer, default=0, comment='文档数量')
     word_count: Mapped[int] = mapped_column(Integer, default=0, comment='总字数')

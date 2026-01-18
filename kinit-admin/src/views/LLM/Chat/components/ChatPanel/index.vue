@@ -3,6 +3,17 @@
     <!-- 消息列表 -->
     <ElScrollbar ref="scrollContainer" class="message-list" @scroll="handleScroll">
       <div class="message-container">
+        <!-- 加载更多历史消息 -->
+        <div v-if="hasMoreMessages && !isLoadingMessages" class="load-more-area">
+          <div v-if="isLoadingMore" class="loading-more">
+            <Icon icon="mdi:loading" :size="18" class="loading-icon" />
+            <span>加载历史消息...</span>
+          </div>
+          <div v-else class="load-more-hint">
+            <span>↑ 向上滚动加载更多</span>
+          </div>
+        </div>
+
         <!-- 加载中状态 -->
         <div v-if="isLoadingMessages" class="loading-messages">
           <div class="loading-content">
@@ -125,6 +136,30 @@
               <div class="message-time" v-if="msg.create_datetime">
                 {{ formatTime(msg.create_datetime) }}
               </div>
+              <!-- RAG 引用来源 -->
+              <div v-if="msg.sources && msg.sources.length > 0" class="rag-sources">
+                <div class="sources-header" @click="toggleSources(msg.id)">
+                  <Icon icon="mdi:file-document-outline" :size="14" />
+                  <span>参考来源 ({{ msg.sources.length }})</span>
+                  <Icon
+                    :icon="expandedSources[msg.id] ? 'mdi:chevron-up' : 'mdi:chevron-down'"
+                    :size="16"
+                  />
+                </div>
+                <div v-show="expandedSources[msg.id]" class="sources-list">
+                  <div v-for="(source, sIdx) in msg.sources" :key="sIdx" class="source-item">
+                    <div class="source-meta">
+                      <span class="source-dataset">{{ source.dataset_name }}</span>
+                      <span class="source-divider">/</span>
+                      <span class="source-doc">{{ source.document_name }}</span>
+                      <span class="source-score">
+                        相似度: {{ (source.score * 100).toFixed(1) }}%
+                      </span>
+                    </div>
+                    <div class="source-content">{{ source.content }}...</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -236,6 +271,13 @@ const handleAppSettings = () => {
   router.push(`/llm/app/${props.appId}/edit`)
 }
 
+interface RagSource {
+  dataset_name: string
+  document_name: string
+  score: number
+  content: string
+}
+
 interface ChatMessage {
   id?: string | number
   uuid?: string
@@ -244,6 +286,7 @@ interface ChatMessage {
   create_datetime?: string
   status?: string
   error?: string
+  sources?: RagSource[] // RAG 引用来源
 }
 
 const messages = ref<ChatMessage[]>([])
@@ -251,7 +294,16 @@ const inputMessage = ref('')
 const isSending = ref(false)
 const isStreaming = ref(false)
 const isLoadingMessages = ref(false)
+const isLoadingMore = ref(false) // 加载更多消息中
+const hasMoreMessages = ref(false) // 是否有更多历史消息
 const scrollContainer = ref<any>(null)
+const expandedSources = ref<Record<number, boolean>>({}) // RAG 引用来源展开状态
+const MESSAGE_PAGE_SIZE = 20 // 每页消息数量
+
+// 切换引用来源展开状态
+const toggleSources = (messageId: number) => {
+  expandedSources.value[messageId] = !expandedSources.value[messageId]
+}
 const inputRef = ref<any>(null)
 
 // 编辑功能相关
@@ -411,6 +463,12 @@ const handleScroll = () => {
     // 用户向上滚动查看历史，标记为用户手动滚动
     userScrolledUp.value = true
   }
+
+  // 检测是否滚动到顶部，加载更多历史消息
+  const scrollbar = scrollContainer.value?.$refs?.wrapRef as HTMLElement
+  if (scrollbar && scrollbar.scrollTop < 100 && hasMoreMessages.value && !isLoadingMore.value) {
+    loadMoreMessages()
+  }
 }
 
 // 复制消息
@@ -494,16 +552,19 @@ const handleDelete = async (msg: ChatMessage) => {
   }
 }
 
-// 加载对话消息
+// 加载对话消息（初始加载最新消息）
 const loadMessages = async () => {
   if (!props.conversationId) {
     messages.value = []
+    hasMoreMessages.value = false
     return
   }
 
   isLoadingMessages.value = true
   try {
-    const res = await getConversationApi(Number(props.conversationId))
+    const res = await getConversationApi(Number(props.conversationId), {
+      limit: MESSAGE_PAGE_SIZE
+    })
     if (res.code === 200 && res.data) {
       // 转换消息格式
       const conversationMessages = res.data.messages || []
@@ -516,6 +577,7 @@ const loadMessages = async () => {
         status: msg.status,
         error: msg.error
       }))
+      hasMoreMessages.value = res.data.has_more_messages || false
       // 加载消息后重置滚动状态并强制滚动到底部
       userScrolledUp.value = false
       scrollToBottom(true)
@@ -525,6 +587,59 @@ const loadMessages = async () => {
     ElMessage.error(error.message || '加载消息失败')
   } finally {
     isLoadingMessages.value = false
+  }
+}
+
+// 加载更多历史消息（向上滚动时触发）
+const loadMoreMessages = async () => {
+  if (!props.conversationId || isLoadingMore.value || !hasMoreMessages.value) {
+    return
+  }
+
+  // 获取当前最早消息的 ID
+  const firstMessage = messages.value[0]
+  if (!firstMessage?.id) {
+    return
+  }
+
+  isLoadingMore.value = true
+  try {
+    // 记录当前滚动位置
+    const scrollbar = scrollContainer.value?.$refs?.wrapRef as HTMLElement
+    const oldScrollHeight = scrollbar?.scrollHeight || 0
+
+    const res = await getConversationApi(Number(props.conversationId), {
+      limit: MESSAGE_PAGE_SIZE,
+      before_id: Number(firstMessage.id)
+    })
+
+    if (res.code === 200 && res.data) {
+      const olderMessages = (res.data.messages || []).map((msg: ApiChatMessage) => ({
+        id: msg.id,
+        uuid: msg.uuid,
+        role: msg.role,
+        content: msg.content || '',
+        create_datetime: msg.create_datetime,
+        status: msg.status,
+        error: msg.error
+      }))
+
+      // 将旧消息插入到列表开头
+      messages.value = [...olderMessages, ...messages.value]
+      hasMoreMessages.value = res.data.has_more_messages || false
+
+      // 保持滚动位置（防止跳动）
+      nextTick(() => {
+        if (scrollbar) {
+          const newScrollHeight = scrollbar.scrollHeight
+          scrollbar.scrollTop = newScrollHeight - oldScrollHeight
+        }
+      })
+    }
+  } catch (error: any) {
+    console.error('加载更多消息失败:', error)
+  } finally {
+    isLoadingMore.value = false
   }
 }
 
@@ -689,7 +804,8 @@ const sendMessage = async () => {
           role: 'assistant',
           content: res.data.content || '抱歉，没有收到回复',
           create_datetime: new Date().toISOString(),
-          status: 'normal'
+          status: 'normal',
+          sources: res.data.sources || [] // RAG 引用来源
         }
         messages.value.push(assistantMessage)
         // 收到回复时强制滚动到底部
@@ -835,6 +951,32 @@ watch(
       margin: 0 auto;
 
       // 空状态
+      // 加载更多历史消息区域
+      .load-more-area {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 24px;
+
+        .loading-more,
+        .load-more-hint {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 12px;
+          color: var(--el-text-color-placeholder);
+
+          .loading-icon {
+            animation: rotate 1s linear infinite;
+          }
+        }
+
+        .load-more-hint {
+          cursor: default;
+          opacity: 0.6;
+        }
+      }
+
       .loading-messages {
         display: flex;
         align-items: center;
@@ -1170,6 +1312,88 @@ watch(
           font-size: 12px;
           color: var(--el-text-color-placeholder);
           padding: 0 4px;
+        }
+
+        // RAG 引用来源样式
+        .rag-sources {
+          margin-top: 12px;
+          border: 1px solid var(--el-border-color-lighter);
+          border-radius: 8px;
+          overflow: hidden;
+          background: var(--el-fill-color-lighter);
+
+          .sources-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--el-text-color-secondary);
+            transition: background-color 0.2s;
+
+            &:hover {
+              background: var(--el-fill-color);
+            }
+
+            span {
+              flex: 1;
+            }
+          }
+
+          .sources-list {
+            border-top: 1px solid var(--el-border-color-lighter);
+
+            .source-item {
+              padding: 10px 12px;
+              border-bottom: 1px solid var(--el-border-color-extra-light);
+
+              &:last-child {
+                border-bottom: none;
+              }
+
+              .source-meta {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                font-size: 12px;
+                margin-bottom: 6px;
+
+                .source-dataset {
+                  color: var(--el-color-primary);
+                  font-weight: 500;
+                }
+
+                .source-divider {
+                  color: var(--el-text-color-placeholder);
+                }
+
+                .source-doc {
+                  color: var(--el-text-color-secondary);
+                }
+
+                .source-score {
+                  margin-left: auto;
+                  color: var(--el-color-success);
+                  font-size: 11px;
+                  background: var(--el-color-success-light-9);
+                  padding: 2px 6px;
+                  border-radius: 4px;
+                }
+              }
+
+              .source-content {
+                font-size: 12px;
+                color: var(--el-text-color-regular);
+                line-height: 1.5;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+              }
+            }
+          }
         }
       }
     }

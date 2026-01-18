@@ -216,23 +216,46 @@ class DocumentExtractor:
         Returns:
             提取结果字典
         """
-        from utils.file_manage import FileManage
-        import httpx
+        from application import settings
+        from minio import Minio
+        from urllib.parse import urlparse
         
-        # 下载文件到临时目录
-        async with httpx.AsyncClient() as client:
-            response = await client.get(file_url)
-            response.raise_for_status()
-            
-            # 从 URL 获取文件扩展名
-            file_ext = Path(file_url).suffix
-            
-            # 创建临时文件
-            with tempfile.NamedTemporaryFile(suffix=file_ext, delete=False) as tmp_file:
-                tmp_file.write(response.content)
-                tmp_path = tmp_file.name
+        # 解析 URL 获取对象路径
+        parsed = urlparse(file_url)
+        # URL 格式: http://host:port/bucket/path/to/file
+        path_parts = parsed.path.strip('/').split('/', 1)
+        if len(path_parts) < 2:
+            raise ValueError(f"无效的 MinIO URL: {file_url}")
+        
+        bucket = path_parts[0]
+        object_name = path_parts[1]
+        
+        # 获取 MinIO 配置
+        minio_config = getattr(settings, 'MINIO_CONFIG', {})
+        endpoint = minio_config.get('endpoint', '127.0.0.1:9000')
+        access_key = minio_config.get('access_key', 'minioadmin')
+        secret_key = minio_config.get('secret_key', 'minioadmin')
+        secure = minio_config.get('secure', False)
+        
+        # 创建 MinIO 客户端
+        client = Minio(
+            endpoint,
+            access_key=access_key,
+            secret_key=secret_key,
+            secure=secure
+        )
+        
+        # 从 URL 获取文件扩展名
+        file_ext = Path(file_url).suffix
+        
+        # 创建临时文件
+        with tempfile.NamedTemporaryFile(suffix=file_ext, delete=False) as tmp_file:
+            tmp_path = tmp_file.name
         
         try:
+            # 使用 MinIO SDK 下载文件
+            client.fget_object(bucket, object_name, tmp_path)
+            
             # 提取内容
             result = await self.extract(tmp_path)
             return result

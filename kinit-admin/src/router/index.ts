@@ -173,6 +173,26 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
           noTagsView: false,
           hidden: true
         }
+      },
+      {
+        path: 'provider',
+        name: 'LLMProvider',
+        component: () => import('@/views/LLM/Provider/Provider.vue'),
+        meta: {
+          title: '模型提供商',
+          noCache: true,
+          noTagsView: false
+        }
+      },
+      {
+        path: 'prompt',
+        name: 'LLMPrompt',
+        component: () => import('@/views/LLM/Prompt/Prompt.vue'),
+        meta: {
+          title: 'Prompt IDE',
+          noCache: true,
+          noTagsView: false
+        }
       }
     ]
   },

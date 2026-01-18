@@ -21,6 +21,10 @@
           <el-icon><Delete /></el-icon>
           批量删除
         </el-button>
+        <el-button @click="handleRefresh" :loading="loading">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
       </div>
       <div class="toolbar-right">
         <el-select
@@ -190,7 +194,7 @@ import {
   ElEmpty,
   ElDialog
 } from 'element-plus'
-import { Document, Upload, Delete, Search } from '@element-plus/icons-vue'
+import { Document, Upload, Delete, Search, Refresh } from '@element-plus/icons-vue'
 import { useDebounceFn } from '@vueuse/core'
 import { DatasetInfoCard } from '@/components/Dataset'
 import {
@@ -305,6 +309,11 @@ const handleSearchClear = () => {
 // 筛选变化
 const handleFilterChange = () => {
   // 筛选是客户端过滤，不需要重新请求
+}
+
+// 刷新列表
+const handleRefresh = () => {
+  getList()
 }
 
 // 分页变化

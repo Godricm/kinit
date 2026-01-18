@@ -141,10 +141,14 @@ class DocumentProcessor:
             }
 
         except Exception as e:
-            logger.error(f"文档处理失败: {str(e)}")
+            # 确保错误信息不为空
+            error_msg = str(e) or repr(e) or type(e).__name__
+            logger.error(f"文档处理失败: {error_msg}")
+            import traceback
+            logger.error(traceback.format_exc())
             return {
                 'success': False,
-                'error': str(e)
+                'error': error_msg
             }
 
     async def search_similar(

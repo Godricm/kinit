@@ -100,3 +100,10 @@ def downgrade():
     op.drop_column('datasets', 'chunk_config')
     op.drop_column('datasets', 'embedding_config')
 
+
+
+
+
+
+
+

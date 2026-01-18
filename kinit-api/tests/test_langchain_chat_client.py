@@ -123,3 +123,10 @@ class TestLangChainChatClient:
         assert response["content"] == "Test response"
         assert response["usage"] == {}
 
+
+
+
+
+
+
+

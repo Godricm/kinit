@@ -54,7 +54,14 @@ class DatabaseTask(Task):
 
 
 @celery_app.task(bind=True, base=DatabaseTask, name='apps.rag.tasks.indexing.index_document')
-def index_document_task(self, document_id: int, embedding_provider: str = None, embedding_api_key: str = None):
+def index_document_task(
+    self,
+    document_id: int,
+    embedding_provider: str = None,
+    embedding_api_key: str = None,
+    embedding_model: str = None,
+    embedding_api_base: str = None
+):
     """
     文档索引任务（Celery 任务入口，同步）
 
@@ -62,6 +69,8 @@ def index_document_task(self, document_id: int, embedding_provider: str = None, 
         document_id: 文档 ID
         embedding_provider: Embedding 提供商
         embedding_api_key: API 密钥
+        embedding_model: Embedding 模型名称
+        embedding_api_base: 自定义 API 地址
     """
     import asyncio
     
@@ -74,11 +83,21 @@ def index_document_task(self, document_id: int, embedding_provider: str = None, 
         asyncio.set_event_loop(loop)
     
     return loop.run_until_complete(
-        _index_document_async(self, document_id, embedding_provider, embedding_api_key)
+        _index_document_async(
+            self, document_id, embedding_provider, embedding_api_key,
+            embedding_model, embedding_api_base
+        )
     )
 
 
-async def _index_document_async(task: DatabaseTask, document_id: int, embedding_provider: str = None, embedding_api_key: str = None):
+async def _index_document_async(
+    task: DatabaseTask,
+    document_id: int,
+    embedding_provider: str = None,
+    embedding_api_key: str = None,
+    embedding_model: str = None,
+    embedding_api_base: str = None
+):
     """
     文档索引任务（异步实现）
 
@@ -87,6 +106,8 @@ async def _index_document_async(task: DatabaseTask, document_id: int, embedding_
         document_id: 文档 ID
         embedding_provider: Embedding 提供商
         embedding_api_key: API 密钥
+        embedding_model: Embedding 模型名称
+        embedding_api_base: 自定义 API 地址
     """
     async with task.session_factory() as db:
         try:
@@ -119,15 +140,50 @@ async def _index_document_async(task: DatabaseTask, document_id: int, embedding_
                 return {'success': False, 'error': '知识库不存在'}
 
             # 4. 初始化文档处理器
+            # 优先使用传入的参数，其次使用知识库的 embedding_config，最后使用全局配置
+            embed_config = dataset_obj.embedding_config or {}
+            
+            final_provider = (
+                embedding_provider or 
+                embed_config.get('provider') or 
+                dataset_obj.embedding_model_provider or 
+                "openai"
+            )
+            final_model = (
+                embedding_model or 
+                embed_config.get('model') or 
+                embed_config.get('model_id') or 
+                dataset_obj.embedding_model
+            )
+            final_api_key = (
+                embedding_api_key or 
+                embed_config.get('api_key') or 
+                getattr(settings, 'OPENAI_API_KEY', None)
+            )
+            final_api_base = (
+                embedding_api_base or 
+                embed_config.get('api_base') or 
+                getattr(settings, 'OPENAI_BASE_URL', None)
+            )
+            
+            logger.info(f"使用 Embedding 配置: provider={final_provider}, model={final_model}")
+            
+            # 从知识库配置获取分段参数
+            chunk_config = dataset_obj.chunk_config or {}
+            chunk_size = chunk_config.get('chunk_size', 500)
+            chunk_overlap = chunk_config.get('chunk_overlap', 50)
+            
+            logger.info(f"使用分段配置: chunk_size={chunk_size}, chunk_overlap={chunk_overlap}")
+            
             processor = DocumentProcessor(
-                embedding_provider=embedding_provider or dataset_obj.embedding_model_provider or "openai",
-                embedding_model=dataset_obj.embedding_model,
-                embedding_api_key=embedding_api_key or settings.OPENAI_API_KEY,
-                embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
-                qdrant_host=getattr(settings, 'QDRANT_HOST', '177.8.0.9'),
+                embedding_provider=final_provider,
+                embedding_model=final_model,
+                embedding_api_key=final_api_key,
+                embedding_base_url=final_api_base,
+                qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
                 qdrant_port=getattr(settings, 'QDRANT_PORT', 6333),
-                chunk_size=500,
-                chunk_overlap=50
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap
             )
 
             # 5. 处理文档

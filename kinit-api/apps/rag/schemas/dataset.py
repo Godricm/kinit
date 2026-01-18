@@ -20,7 +20,8 @@ class DatasetBase(BaseModel):
     indexing_technique: Optional[str] = Field(default="high_quality", description="索引技术：high_quality/economy")
     embedding_model: Optional[str] = Field(default=None, description="嵌入模型")
     embedding_model_provider: Optional[str] = Field(default=None, description="嵌入模型提供商")
-    permission: str = Field(default="only_me", description="权限：only_me/all_team/partial")
+    # TODO: 权限功能待实现，目前默认公开
+    permission: str = Field(default="public", description="权限：public(公开) - 待实现")
     data_source_type: str = Field(default="manual", description="数据源类型：manual/website/api")
     
     @field_validator('description', 'embedding_model', 'embedding_model_provider', mode='before')
@@ -34,7 +35,9 @@ class DatasetBase(BaseModel):
 
 class DatasetIn(DatasetBase):
     """创建知识库"""
-    pass
+    embedding_config: Optional[dict] = Field(None, description="Embedding配置")
+    chunk_config: Optional[dict] = Field(None, description="分块配置")
+    retrieval_config: Optional[dict] = Field(None, description="检索配置")
 
 
 class DatasetUpdate(BaseModel):
@@ -45,6 +48,10 @@ class DatasetUpdate(BaseModel):
     embedding_model: Optional[str] = Field(None, description="嵌入模型")
     embedding_model_provider: Optional[str] = Field(None, description="嵌入模型提供商")
     permission: Optional[str] = Field(None, description="权限")
+    data_source_type: Optional[str] = Field(None, description="数据源类型")
+    embedding_config: Optional[dict] = Field(None, description="Embedding配置")
+    chunk_config: Optional[dict] = Field(None, description="分块配置")
+    retrieval_config: Optional[dict] = Field(None, description="检索配置")
 
 
 class DatasetOut(DatasetBase):
@@ -57,6 +64,10 @@ class DatasetOut(DatasetBase):
     created_by: int
     create_datetime: DatetimeStr
     update_datetime: DatetimeStr
+    # RAG配置字段
+    embedding_config: Optional[dict] = Field(None, description="Embedding配置")
+    chunk_config: Optional[dict] = Field(None, description="分块配置")
+    retrieval_config: Optional[dict] = Field(None, description="检索配置")
 
 
 class DatasetSimple(BaseModel):

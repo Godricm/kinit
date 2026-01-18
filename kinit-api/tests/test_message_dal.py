@@ -104,12 +104,13 @@ class TestMessageDal:
             await msg_dal.create_data(msg_data)
         
         # 获取消息列表
-        results = await msg_dal.get_conversation_messages(conv["id"])
+        results, has_more = await msg_dal.get_conversation_messages(conv["id"])
         
         # 断言
         assert len(results) == 4
         assert results[0]["content"] == "消息1"
         assert results[1]["content"] == "回复1"
+        assert has_more == False  # 只有4条消息，不应该有更多
     
     @pytest.mark.asyncio
     async def test_update_feedback(self, db_session: AsyncSession):

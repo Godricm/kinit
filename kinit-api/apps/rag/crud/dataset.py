@@ -8,6 +8,7 @@
 
 from sqlalchemy import select, update, func
 from sqlalchemy.orm import selectinload
+from typing import Any
 from core.crud import DalBase
 from .. import models, schemas
 
@@ -96,4 +97,40 @@ class DatasetDal(DalBase):
             v_schema=schemas.DatasetSimple
         )
         return datasets
+
+    async def put_data(
+            self,
+            data_id: int,
+            data: schemas.DatasetUpdate | dict,
+            v_options: list = None,
+            v_return_obj: bool = False,
+            v_schema: Any = None
+    ) -> Any:
+        """
+        更新知识库信息
+        
+        :param data_id: 知识库ID
+        :param data: 更新数据
+        :param v_options: 查询选项
+        :param v_return_obj: 是否返回对象
+        :param v_schema: 指定的序列化对象
+        :return: 更新后的数据
+        """
+        obj = await self.get_data(data_id, v_options=v_options)
+        
+        # 处理数据：如果是 Pydantic 模型，转换为字典；如果已经是字典，直接使用
+        if isinstance(data, dict):
+            update_data = data
+        else:
+            # 只更新提供的字段，排除 None 值
+            update_data = data.model_dump(exclude_none=True)
+        
+        # 更新字段
+        for key, value in update_data.items():
+            # 确保字段存在于模型中
+            if hasattr(obj, key):
+                setattr(obj, key, value)
+        
+        await self.flush(obj)
+        return await self.out_dict(obj, None, v_return_obj, v_schema)
 

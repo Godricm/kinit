@@ -1,111 +1,104 @@
 <template>
   <div class="app-detail-page">
-    <ContentWrap v-loading="loading && !isCreateMode">
-      <!-- 创建模式 -->
-      <template v-if="isCreateMode">
-        <div class="detail-header">
-          <h1 class="app-name">新建应用</h1>
-        </div>
-        <el-tabs v-model="activeTab" class="detail-tabs">
-          <el-tab-pane label="配置" name="configuration">
-            <Configuration :app-detail="null" :app-id="''" @refresh="handleCreateSuccess" />
-          </el-tab-pane>
-        </el-tabs>
-      </template>
-
-      <!-- 编辑模式 -->
-      <template v-else>
-        <!-- 顶部栏 -->
-        <div class="detail-header">
-          <div class="header-left">
-            <div class="app-icon-wrapper">
-              <div class="app-icon" :style="getIconStyle()">
-                <img v-if="appDetail?.icon" :src="appDetail.icon" :alt="appDetail.name" />
-                <span v-else-if="appDetail?.icon_emoji" class="icon-emoji">{{
-                  appDetail.icon_emoji
-                }}</span>
-                <el-icon v-else :size="32"><Grid /></el-icon>
-              </div>
+    <!-- 顶部导航栏 -->
+    <div class="page-header">
+      <div class="header-top">
+        <div class="header-left">
+          <div class="icon-wrapper" :style="getIconStyle()">
+            <img
+              v-if="appDetail?.icon"
+              :src="appDetail.icon"
+              :alt="appDetail.name"
+              class="app-img"
+            />
+            <span v-else-if="appDetail?.icon_emoji" class="icon-emoji">
+              {{ appDetail.icon_emoji }}
+            </span>
+            <el-icon v-else class="page-icon"><Grid /></el-icon>
+          </div>
+          <div class="title-group">
+            <div class="title-row">
+              <h1 class="page-title" v-if="!isEditingName">
+                {{ isCreateMode ? '新建应用' : appDetail?.name || '加载中...' }}
+              </h1>
+              <el-input
+                v-else
+                v-model="editingName"
+                ref="nameInputRef"
+                @blur="handleSaveName"
+                @keyup.enter="handleSaveName"
+                @keyup.esc="cancelEditName"
+                class="name-input"
+                size="large"
+              />
+              <el-button
+                v-if="!isCreateMode && !isEditingName"
+                link
+                type="primary"
+                @click="startEditName"
+                class="edit-name-btn"
+              >
+                <el-icon><Edit /></el-icon>
+              </el-button>
             </div>
-            <div class="app-title-section">
-              <div class="app-name-row">
-                <h1 class="app-name" v-if="!isEditingName">{{ appDetail?.name || '加载中...' }}</h1>
-                <el-input
-                  v-else
-                  v-model="editingName"
-                  ref="nameInputRef"
-                  @blur="handleSaveName"
-                  @keyup.enter="handleSaveName"
-                  @keyup.esc="cancelEditName"
-                  class="name-input"
-                  size="large"
-                />
-                <el-button
-                  v-if="!isEditingName"
-                  link
-                  type="primary"
-                  @click="startEditName"
-                  class="edit-name-btn"
-                >
-                  <el-icon><Edit /></el-icon>
-                </el-button>
-              </div>
-              <div class="app-meta">
-                <el-tag :type="getModeTagType(appDetail?.mode)" size="small" class="meta-tag">
-                  {{ getModeText(appDetail?.mode) }}
-                </el-tag>
-                <el-tag :type="getStatusTagType(appDetail?.status)" size="small" class="meta-tag">
-                  {{ getStatusText(appDetail?.status) }}
-                </el-tag>
-                <span class="meta-text" v-if="appDetail?.author_name">
-                  创建者：{{ appDetail.author_name }}
-                </span>
-              </div>
+            <div class="meta-row" v-if="!isCreateMode && appDetail">
+              <el-tag :type="getModeTagType(appDetail?.mode)" size="small" effect="light">
+                {{ getModeText(appDetail?.mode) }}
+              </el-tag>
+              <el-tag :type="getStatusTagType(appDetail?.status)" size="small" effect="light">
+                {{ getStatusText(appDetail?.status) }}
+              </el-tag>
+              <span class="meta-text" v-if="appDetail?.author_name">
+                <el-icon><User /></el-icon>
+                {{ appDetail.author_name }}
+              </span>
             </div>
           </div>
-          <div class="header-right">
-            <el-button
-              v-if="appDetail?.status === 'draft'"
-              type="success"
-              @click="handlePublish"
-              :loading="publishLoading"
-              class="action-btn"
-            >
-              <el-icon><Upload /></el-icon>
-              <span>发布</span>
-            </el-button>
-            <el-button
-              v-if="appDetail?.status === 'published'"
-              type="warning"
-              @click="handleArchive"
-              :loading="archiveLoading"
-              class="action-btn"
-            >
-              <el-icon><Box /></el-icon>
-              <span>归档</span>
-            </el-button>
-            <el-button type="danger" @click="handleDelete" class="action-btn">
-              <el-icon><Delete /></el-icon>
-              <span>删除</span>
-            </el-button>
-          </div>
         </div>
+        <div class="header-actions" v-if="!isCreateMode">
+          <el-button
+            v-if="appDetail?.status === 'draft'"
+            type="success"
+            @click="handlePublish"
+            :loading="publishLoading"
+            class="action-btn"
+          >
+            <el-icon><Upload /></el-icon>
+            <span>发布</span>
+          </el-button>
+          <el-button
+            v-if="appDetail?.status === 'published'"
+            type="warning"
+            @click="handleArchive"
+            :loading="archiveLoading"
+            class="action-btn"
+          >
+            <el-icon><Box /></el-icon>
+            <span>归档</span>
+          </el-button>
+          <el-button type="danger" @click="handleDelete" class="action-btn delete-btn">
+            <el-icon><Delete /></el-icon>
+            <span>删除</span>
+          </el-button>
+        </div>
+      </div>
+    </div>
 
-        <!-- 标签页导航 -->
-        <el-tabs v-model="activeTab" class="detail-tabs">
-          <el-tab-pane label="概览" name="overview">
-            <Overview :app-detail="appDetail" />
-          </el-tab-pane>
-          <el-tab-pane label="配置" name="configuration">
-            <Configuration :app-detail="appDetail" :app-id="appId!" @refresh="fetchAppDetail" />
-          </el-tab-pane>
-          <!-- 未来扩展 -->
-          <!-- <el-tab-pane label="对话" name="chat" :disabled="appDetail?.status !== 'published'">
-            <ChatTest :app-id="appId" />
-          </el-tab-pane> -->
-        </el-tabs>
-      </template>
-    </ContentWrap>
+    <!-- 内容区域 -->
+    <div class="content-wrapper" v-loading="loading && !isCreateMode">
+      <el-tabs v-model="activeTab" class="detail-tabs">
+        <el-tab-pane v-if="!isCreateMode" label="概览" name="overview">
+          <Overview :app-detail="appDetail" />
+        </el-tab-pane>
+        <el-tab-pane label="配置" name="configuration">
+          <Configuration
+            :app-detail="isCreateMode ? null : appDetail"
+            :app-id="isCreateMode ? '' : appId!"
+            @refresh="isCreateMode ? handleCreateSuccess() : fetchAppDetail()"
+          />
+        </el-tab-pane>
+      </el-tabs>
+    </div>
   </div>
 </template>
 
@@ -122,8 +115,7 @@ import {
   ElTabPane,
   ElInput
 } from 'element-plus'
-import { Grid, Edit, MoreFilled, Delete, Upload, Box } from '@element-plus/icons-vue'
-import { ContentWrap } from '@/components/ContentWrap'
+import { Grid, Edit, Delete, Upload, Box, User } from '@element-plus/icons-vue'
 import { getAppApi, putAppApi, publishAppApi, archiveAppApi, delAppApi } from '@/api/llm/app'
 import Overview from './components/Overview.vue'
 import Configuration from './components/Configuration.vue'
@@ -190,7 +182,6 @@ const cancelEditName = () => {
 
 // 获取应用详情
 const fetchAppDetail = async () => {
-  // 创建模式下不需要获取详情
   if (isCreateMode.value || !appId.value) return
   loading.value = true
   try {
@@ -274,7 +265,7 @@ const handleDelete = async () => {
     const res = await delAppApi({ ids: [appId.value] })
     if (res.code === 200) {
       ElMessage.success('删除成功')
-      router.push('/llm/app')
+      router.push('/llm/apps')
     } else {
       ElMessage.error(res.msg || '删除失败')
     }
@@ -287,10 +278,11 @@ const handleDelete = async () => {
 
 // 工具函数
 const getIconStyle = () => {
-  const background = appDetail.value?.icon_background || '#3b82f6'
-  return {
-    backgroundColor: background
+  if (isCreateMode.value) {
+    return { background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }
   }
+  const background = appDetail.value?.icon_background || '#f59e0b'
+  return { backgroundColor: background }
 }
 
 const getModeTagType = (mode?: string): string => {
@@ -339,44 +331,51 @@ const handleCreateSuccess = () => {
 
 onMounted(() => {
   if (!isCreateMode.value) {
-    activeTab.value = 'overview' // 编辑模式默认显示概览
+    activeTab.value = 'overview'
     fetchAppDetail()
   } else {
-    activeTab.value = 'configuration' // 创建模式默认显示配置
+    activeTab.value = 'configuration'
   }
 })
 </script>
 
 <style scoped lang="scss">
 .app-detail-page {
-  .detail-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 24px 0;
-    border-bottom: 1px solid var(--border-light, #e5e7eb);
-    margin-bottom: 24px;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #f8f9fb 0%, #ffffff 100%);
 
-    .header-left {
+  .page-header {
+    background: #ffffff;
+    border-bottom: 1px solid #e5e7eb;
+    padding: 32px 40px;
+
+    .header-top {
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 16px;
-      flex: 1;
 
-      .app-icon-wrapper {
-        flex-shrink: 0;
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 20px;
 
-        .app-icon {
+        .icon-wrapper {
           width: 64px;
           height: 64px;
-          border-radius: 12px;
+          border-radius: 16px;
+          background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
           display: flex;
           align-items: center;
           justify-content: center;
+          box-shadow: 0 8px 16px rgba(245, 158, 11, 0.25);
           overflow: hidden;
-          background: var(--color-primary-light-9, #dbeafe);
 
-          img {
+          .page-icon {
+            font-size: 32px;
+            color: #ffffff;
+          }
+
+          .app-img {
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -387,88 +386,184 @@ onMounted(() => {
             line-height: 1;
           }
         }
-      }
 
-      .app-title-section {
-        flex: 1;
-        min-width: 0;
+        .title-group {
+          .title-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
 
-        .app-name-row {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 8px;
+            .page-title {
+              font-size: 28px;
+              font-weight: 700;
+              color: #111827;
+              margin: 0;
+              letter-spacing: -0.5px;
+            }
 
-          .app-name {
-            font-size: 24px;
-            font-weight: 600;
-            color: var(--text-primary, #111827);
-            margin: 0;
-            line-height: 32px;
+            .name-input {
+              max-width: 400px;
+              font-size: 24px;
+            }
+
+            .edit-name-btn {
+              padding: 4px 8px;
+              color: #9ca3af;
+
+              &:hover {
+                color: #f59e0b;
+              }
+            }
           }
 
-          .name-input {
-            max-width: 400px;
-          }
+          .meta-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
 
-          .edit-name-btn {
-            padding: 4px;
+            .el-tag {
+              font-size: 12px;
+            }
+
+            .meta-text {
+              display: flex;
+              align-items: center;
+              gap: 4px;
+              font-size: 13px;
+              color: #6b7280;
+
+              .el-icon {
+                font-size: 14px;
+              }
+            }
           }
         }
-
-        .app-meta {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-
-          .meta-tag {
-            font-size: 12px;
-          }
-
-          .meta-text {
-            font-size: 12px;
-            color: var(--text-tertiary, #9ca3af);
-          }
-        }
       }
-    }
 
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-
-      .action-btn {
-        display: inline-flex;
+      .header-actions {
+        display: flex;
         align-items: center;
-        gap: 6px;
-        font-weight: 500;
-        padding: 10px 20px;
-        border-radius: 8px;
-        transition: all 0.3s ease;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+        gap: 12px;
 
-        &:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+        .action-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 40px;
+          padding: 0 20px;
+          border-radius: 10px;
+          font-weight: 500;
+          transition: all 0.3s ease;
+
+          &:hover {
+            transform: translateY(-2px);
+          }
+
+          .el-icon {
+            font-size: 16px;
+          }
         }
 
-        &:active {
-          transform: translateY(0);
-          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-        }
+        .delete-btn {
+          background: transparent;
+          border: 1px solid #fecaca;
+          color: #ef4444;
 
-        .el-icon {
-          font-size: 16px;
+          &:hover {
+            background: #fef2f2;
+            border-color: #ef4444;
+          }
         }
       }
     }
   }
 
-  .detail-tabs {
-    :deep(.el-tabs__header) {
-      margin-bottom: 24px;
+  .content-wrapper {
+    padding: 32px 40px;
+
+    .detail-tabs {
+      :deep(.el-tabs__header) {
+        margin-bottom: 24px;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 4px;
+        border: 1px solid #e5e7eb;
+      }
+
+      :deep(.el-tabs__nav-wrap::after) {
+        display: none;
+      }
+
+      :deep(.el-tabs__active-bar) {
+        display: none;
+      }
+
+      :deep(.el-tabs__item) {
+        padding: 12px 24px;
+        margin: 0 4px;
+        border-radius: 8px;
+        font-weight: 500;
+        color: #6b7280;
+        transition: all 0.3s ease;
+
+        &:hover {
+          color: #f59e0b;
+          background: #fffbeb;
+        }
+
+        &.is-active {
+          color: #ffffff;
+          background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .app-detail-page {
+    .page-header {
+      padding: 20px;
+
+      .header-top {
+        flex-direction: column;
+        gap: 20px;
+        align-items: flex-start;
+
+        .header-left {
+          gap: 16px;
+
+          .icon-wrapper {
+            width: 56px;
+            height: 56px;
+
+            .page-icon {
+              font-size: 28px;
+            }
+          }
+
+          .title-group {
+            .title-row {
+              .page-title {
+                font-size: 22px;
+              }
+            }
+          }
+        }
+
+        .header-actions {
+          width: 100%;
+
+          .action-btn {
+            flex: 1;
+          }
+        }
+      }
+    }
+
+    .content-wrapper {
+      padding: 20px;
     }
   }
 }

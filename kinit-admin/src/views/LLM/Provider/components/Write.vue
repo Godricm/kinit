@@ -1,13 +1,27 @@
-<script setup lang="tsx">
-import { Form, FormSchema } from '@/components/Form'
-import { useForm } from '@/hooks/web/useForm'
+<script setup lang="ts">
 import { PropType, reactive, watch, ref, computed } from 'vue'
-import { useValidator } from '@/hooks/web/useValidator'
+import {
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElIcon,
+  ElDivider,
+  ElMessage
+} from 'element-plus'
+import {
+  Connection,
+  Key,
+  Link,
+  Setting,
+  OfficeBuilding,
+  InfoFilled,
+  CircleCheck,
+  Warning
+} from '@element-plus/icons-vue'
 import { getProviderApi, testProviderConfigApi } from '@/api/llm/provider'
-import { ElMessage } from 'element-plus'
 import { BaseButton } from '@/components/Button'
-
-const { required } = useValidator()
 
 const props = defineProps({
   currentRow: {
@@ -16,8 +30,21 @@ const props = defineProps({
   }
 })
 
-const { formRegister, formMethods } = useForm()
-const { setValues, getFormData, getElFormExpose, getValue } = formMethods
+// 表单数据
+const formData = ref({
+  id: undefined as number | undefined,
+  name: '',
+  type: 'openai',
+  icon: '',
+  description: '',
+  config: {
+    api_key: '',
+    base_url: '',
+    organization_id: ''
+  }
+})
+
+const formRef = ref()
 
 // 各提供商的默认Base URL配置
 const DEFAULT_BASE_URLS: Record<string, string> = {
@@ -34,305 +61,464 @@ const DEFAULT_BASE_URLS: Record<string, string> = {
 
 // 各提供商的API Key获取说明
 const API_KEY_HINTS: Record<string, string> = {
-  openai: '在 https://platform.openai.com/api-keys 获取',
-  anthropic: '在 https://console.anthropic.com 获取',
+  openai: '在 platform.openai.com 获取',
+  anthropic: '在 console.anthropic.com 获取',
   qwen: '在阿里云DashScope控制台获取',
-  glm: '在智谱AI开放平台 https://open.bigmodel.cn 获取',
-  moonshot: '在 https://platform.moonshot.cn 获取',
-  yi: '在零一万物开放平台 https://platform.01.ai 获取',
-  deepseek: '在 https://platform.deepseek.com 获取',
-  mistral: '在 https://console.mistral.ai 获取',
-  ollama: '本地部署无需API Key，可留空'
+  glm: '在智谱AI开放平台获取',
+  moonshot: '在 platform.moonshot.cn 获取',
+  yi: '在零一万物开放平台获取',
+  deepseek: '在 platform.deepseek.com 获取',
+  mistral: '在 console.mistral.ai 获取',
+  ollama: '本地部署无需API Key'
 }
 
-// 动态获取当前提供商类型
-const currentProviderType = ref<string>('openai')
+// 提供商选项
+const providerOptions = [
+  { label: 'OpenAI (GPT系列)', value: 'openai', icon: '🤖' },
+  { label: 'Anthropic (Claude系列)', value: 'anthropic', icon: '🔮' },
+  { label: 'Mistral AI', value: 'mistral', icon: '🌬️' },
+  { label: '阿里云通义千问 (Qwen)', value: 'qwen', icon: '☁️' },
+  { label: '智谱AI (ChatGLM)', value: 'glm', icon: '🧠' },
+  { label: '月之暗面 (Kimi)', value: 'moonshot', icon: '🌙' },
+  { label: '零一万物 (Yi)', value: 'yi', icon: '🎯' },
+  { label: '深度求索 (DeepSeek)', value: 'deepseek', icon: '🔍' },
+  { label: 'Ollama (本地部署)', value: 'ollama', icon: '🏠' },
+  { label: '自定义', value: 'custom', icon: '⚙️' }
+]
 
-// 计算Base URL的placeholder
+// 计算属性
+const currentProviderType = computed(() => formData.value.type)
+
 const baseUrlPlaceholder = computed(() => {
   const type = currentProviderType.value
   const defaultUrl = DEFAULT_BASE_URLS[type]
   return defaultUrl ? `默认: ${defaultUrl}` : '请输入 Base URL（可选）'
 })
 
-// 计算API Key的placeholder
-const apiKeyPlaceholder = computed(() => {
+const apiKeyHint = computed(() => {
   const type = currentProviderType.value
-  const hint = API_KEY_HINTS[type]
-  return hint ? `请输入 API Key（${hint}）` : '请输入 API Key'
+  return API_KEY_HINTS[type] || ''
 })
 
-const formSchema = reactive<FormSchema[]>([
-  {
-    field: 'name',
-    label: '提供商名称',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入提供商名称'
-    },
-    rules: required()
-  },
-  {
-    field: 'type',
-    label: '提供商类型',
-    colProps: {
-      span: 24
-    },
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择提供商类型',
-      options: [
-        // 国际提供商
-        { label: 'OpenAI (GPT系列)', value: 'openai' },
-        { label: 'Anthropic (Claude系列)', value: 'anthropic' },
-        { label: 'Mistral AI', value: 'mistral' },
+// 表单规则
+const rules = reactive({
+  name: [{ required: true, message: '请输入提供商名称', trigger: 'blur' }],
+  type: [{ required: true, message: '请选择提供商类型', trigger: 'change' }],
+  'config.api_key': [{ required: true, message: '请输入 API Key', trigger: 'blur' }]
+})
 
-        // 国产LLM
-        { label: '阿里云通义千问 (Qwen)', value: 'qwen' },
-        { label: '智谱AI (ChatGLM)', value: 'glm' },
-        { label: '月之暗面 (Kimi)', value: 'moonshot' },
-        { label: '零一万物 (Yi)', value: 'yi' },
-        { label: '深度求索 (DeepSeek)', value: 'deepseek' },
-
-        // 本地部署
-        { label: 'Ollama (本地部署)', value: 'ollama' },
-
-        // 自定义
-        { label: '自定义', value: 'custom' }
-      ],
-      onChange: (value: any) => {
-        currentProviderType.value = value
-        // 自动填充默认Base URL
-        const defaultUrl = DEFAULT_BASE_URLS[value]
-        if (defaultUrl) {
-          // 如果用户未手动填写Base URL，则自动填充
-          const currentBaseUrl = getValue('config.base_url')
-          if (!currentBaseUrl) {
-            setValues({ 'config.base_url': defaultUrl })
-          }
-        }
-      }
-    },
-    rules: required()
-  },
-  {
-    field: 'icon',
-    label: '图标URL',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入图标URL（可选）'
-    }
-  },
-  {
-    field: 'description',
-    label: '描述',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      type: 'textarea',
-      rows: 3,
-      placeholder: '请输入描述（可选）'
-    }
-  },
-  {
-    field: 'config',
-    label: '配置信息',
-    colProps: {
-      span: 24
-    },
-    component: 'Divider'
-  },
-  {
-    field: 'config.api_key',
-    label: 'API Key',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      type: 'password',
-      showPassword: true,
-      get placeholder() {
-        return apiKeyPlaceholder.value
-      }
-    },
-    rules: required()
-  },
-  {
-    field: 'config.base_url',
-    label: 'Base URL',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      get placeholder() {
-        return baseUrlPlaceholder.value
-      }
-    }
-  },
-  {
-    field: 'config.organization_id',
-    label: 'Organization ID',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入 Organization ID（可选，仅 OpenAI 需要）'
-    }
-  }
-])
-
+// 测试状态
 const testLoading = ref(false)
+const testStatus = ref<'idle' | 'success' | 'error'>('idle')
 
-const testConfig = async () => {
-  const formData = await getFormData()
-  if (!formData) {
-    return
+// 类型变化时自动填充默认URL
+const handleTypeChange = (value: string) => {
+  const defaultUrl = DEFAULT_BASE_URLS[value]
+  if (defaultUrl && !formData.value.config.base_url) {
+    formData.value.config.base_url = defaultUrl
   }
+  testStatus.value = 'idle'
+}
 
-  if (!formData.type) {
+// 测试配置
+const testConfig = async () => {
+  if (!formData.value.type) {
     ElMessage.warning('请先选择提供商类型')
     return
   }
 
-  if (!formData.config?.api_key) {
+  if (!formData.value.config?.api_key) {
     ElMessage.warning('请先输入 API Key')
     return
   }
 
   testLoading.value = true
+  testStatus.value = 'idle'
   try {
     const res = await testProviderConfigApi({
-      provider_type: formData.type,
-      config: formData.config || {}
+      provider_type: formData.value.type,
+      config: formData.value.config || {}
     })
     if (res.code === 200) {
       const success = res.data?.success
       if (success) {
         ElMessage.success('配置测试成功')
+        testStatus.value = 'success'
       } else {
         ElMessage.warning(res.data?.message || '配置测试失败')
+        testStatus.value = 'error'
       }
     } else {
       ElMessage.error(res.msg || '测试失败')
+      testStatus.value = 'error'
     }
   } catch (error: any) {
     ElMessage.error(error.message || '测试失败')
+    testStatus.value = 'error'
   } finally {
     testLoading.value = false
   }
 }
 
+// 测试按钮类型
+const getTestButtonType = () => {
+  if (testStatus.value === 'success') return 'success'
+  if (testStatus.value === 'error') return 'danger'
+  return 'primary'
+}
+
+// 测试按钮文本
+const getTestButtonText = () => {
+  if (testStatus.value === 'success') return '测试通过'
+  if (testStatus.value === 'error') return '测试失败'
+  return '测试配置'
+}
+
+// 监听 currentRow 变化
 watch(
   () => props.currentRow,
   async (currentRow) => {
     if (currentRow) {
-      // 如果是编辑，需要获取完整数据（包含配置）
       if (currentRow.id) {
         try {
           const res = await getProviderApi(currentRow.id)
           if (res.code === 200 && res.data) {
-            setValues(res.data)
-            currentProviderType.value = res.data.type || 'openai'
+            formData.value = {
+              id: res.data.id,
+              name: res.data.name || '',
+              type: res.data.type || 'openai',
+              icon: res.data.icon || '',
+              description: res.data.description || '',
+              config: {
+                api_key: res.data.config?.api_key || '',
+                base_url: res.data.config?.base_url || '',
+                organization_id: res.data.config?.organization_id || ''
+              }
+            }
           }
         } catch (error) {
           console.error('获取提供商详情失败:', error)
-          setValues(currentRow)
-          currentProviderType.value = currentRow.type || 'openai'
         }
       } else {
-        setValues(currentRow)
-        currentProviderType.value = currentRow.type || 'openai'
+        formData.value = {
+          ...formData.value,
+          ...currentRow
+        }
       }
     } else {
-      setValues({
+      formData.value = {
+        id: undefined,
+        name: '',
         type: 'openai',
-        config: {}
-      })
-      currentProviderType.value = 'openai'
+        icon: '',
+        description: '',
+        config: {
+          api_key: '',
+          base_url: '',
+          organization_id: ''
+        }
+      }
     }
+    testStatus.value = 'idle'
   },
-  {
-    immediate: true
-  }
+  { immediate: true }
 )
 
+// 提交
 const submit = async () => {
-  const elForm = await getElFormExpose()
-  const valid = await elForm?.validate().catch(() => {})
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return false
 
-  const formData = await getFormData()
-  if (!formData) return false
-
-  // 处理配置数据 - 从嵌套的config对象或扁平的config.xxx字段中获取
-  const config: any = {}
-
-  // 尝试从嵌套对象获取
-  if (formData.config?.api_key) {
-    config.api_key = formData.config.api_key
-  } else if (formData['config.api_key']) {
-    // 兼容扁平结构
-    config.api_key = formData['config.api_key']
-  }
-
-  if (formData.config?.base_url) {
-    config.base_url = formData.config.base_url
-  } else if (formData['config.base_url']) {
-    config.base_url = formData['config.base_url']
-  }
-
-  if (formData.config?.organization_id) {
-    config.organization_id = formData.config.organization_id
-  } else if (formData['config.organization_id']) {
-    config.organization_id = formData['config.organization_id']
-  }
-
-  // 构建提交数据（移除扁平的config.xxx字段）
-  const submitData: any = {
-    name: formData.name,
-    type: formData.type,
-    icon: formData.icon,
-    description: formData.description,
-    id: props.currentRow?.id,
-    config: Object.keys(config).length > 0 ? config : {}
+  const submitData = {
+    id: formData.value.id,
+    name: formData.value.name,
+    type: formData.value.type,
+    icon: formData.value.icon,
+    description: formData.value.description,
+    config: {
+      api_key: formData.value.config.api_key,
+      base_url: formData.value.config.base_url || undefined,
+      organization_id: formData.value.config.organization_id || undefined
+    }
   }
 
   return submitData
 }
 
-defineExpose({
-  submit
-})
+defineExpose({ submit })
 </script>
 
 <template>
-  <Form :schema="formSchema" @register="formRegister" class="provider-form" label-width="120px">
-    <template #config>
-      <div style="margin-top: 10px">
-        <BaseButton type="primary" :loading="testLoading" @click="testConfig">
-          测试配置
-        </BaseButton>
-        <span style="margin-left: 10px; color: #909399; font-size: 12px">
-          在保存前测试配置是否正确
-        </span>
+  <div class="provider-write">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-position="top"
+      class="provider-form"
+    >
+      <!-- 基本信息区域 -->
+      <div class="form-section">
+        <div class="section-header">
+          <div class="section-icon">
+            <el-icon><Connection /></el-icon>
+          </div>
+          <div class="section-title">
+            <h4>基本信息</h4>
+            <p>设置提供商的名称和类型</p>
+          </div>
+        </div>
+        <div class="section-content">
+          <el-form-item label="提供商名称" prop="name">
+            <el-input
+              v-model="formData.name"
+              placeholder="请输入提供商名称，如：我的 OpenAI"
+              maxlength="100"
+              show-word-limit
+              clearable
+            >
+              <template #prefix>
+                <el-icon><OfficeBuilding /></el-icon>
+              </template>
+            </el-input>
+          </el-form-item>
+
+          <el-form-item label="提供商类型" prop="type">
+            <el-select
+              v-model="formData.type"
+              placeholder="请选择提供商类型"
+              style="width: 100%"
+              @change="handleTypeChange"
+            >
+              <el-option
+                v-for="option in providerOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              >
+                <span class="provider-option">
+                  <span class="option-icon">{{ option.icon }}</span>
+                  <span class="option-label">{{ option.label }}</span>
+                </span>
+              </el-option>
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="描述">
+            <el-input
+              v-model="formData.description"
+              type="textarea"
+              :rows="2"
+              placeholder="请输入描述（可选）"
+              maxlength="500"
+              show-word-limit
+            />
+          </el-form-item>
+        </div>
       </div>
-    </template>
-  </Form>
+
+      <!-- API 配置区域 -->
+      <div class="form-section">
+        <div class="section-header">
+          <div class="section-icon api-icon">
+            <el-icon><Key /></el-icon>
+          </div>
+          <div class="section-title">
+            <h4>API 配置</h4>
+            <p>配置 API 密钥和接口地址</p>
+          </div>
+        </div>
+        <div class="section-content">
+          <el-form-item label="API Key" prop="config.api_key">
+            <el-input
+              v-model="formData.config.api_key"
+              type="password"
+              show-password
+              placeholder="请输入 API Key"
+              clearable
+            >
+              <template #prefix>
+                <el-icon><Key /></el-icon>
+              </template>
+            </el-input>
+            <div class="field-hint" v-if="apiKeyHint">
+              <el-icon><InfoFilled /></el-icon>
+              <span>{{ apiKeyHint }}</span>
+            </div>
+          </el-form-item>
+
+          <el-form-item label="Base URL">
+            <el-input
+              v-model="formData.config.base_url"
+              :placeholder="baseUrlPlaceholder"
+              clearable
+            >
+              <template #prefix>
+                <el-icon><Link /></el-icon>
+              </template>
+            </el-input>
+          </el-form-item>
+
+          <el-form-item label="Organization ID" v-if="formData.type === 'openai'">
+            <el-input
+              v-model="formData.config.organization_id"
+              placeholder="请输入 Organization ID（可选）"
+              clearable
+            >
+              <template #prefix>
+                <el-icon><OfficeBuilding /></el-icon>
+              </template>
+            </el-input>
+          </el-form-item>
+
+          <!-- 测试按钮 -->
+          <div class="test-section">
+            <BaseButton :type="getTestButtonType()" :loading="testLoading" @click="testConfig">
+              <el-icon v-if="testStatus === 'success'"><CircleCheck /></el-icon>
+              <el-icon v-else-if="testStatus === 'error'"><Warning /></el-icon>
+              <el-icon v-else><Setting /></el-icon>
+              <span>{{ getTestButtonText() }}</span>
+            </BaseButton>
+            <span class="test-hint">在保存前测试配置是否正确</span>
+          </div>
+        </div>
+      </div>
+    </el-form>
+  </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+.provider-write {
+  padding: 10px 0;
+}
+
 .provider-form {
-  padding: 20px 0;
+  .form-section {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 20px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #f3f4f6;
+
+      .section-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+
+        .el-icon {
+          font-size: 22px;
+          color: #ffffff;
+        }
+
+        &.api-icon {
+          background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+      }
+
+      .section-title {
+        flex: 1;
+
+        h4 {
+          font-size: 16px;
+          font-weight: 600;
+          color: #111827;
+          margin: 0 0 4px 0;
+        }
+
+        p {
+          font-size: 13px;
+          color: #6b7280;
+          margin: 0;
+        }
+      }
+    }
+
+    .section-content {
+      :deep(.el-form-item) {
+        margin-bottom: 20px;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .el-form-item__label {
+          font-weight: 500;
+          color: #374151;
+        }
+      }
+
+      :deep(.el-input__wrapper) {
+        border-radius: 8px;
+      }
+
+      :deep(.el-select) {
+        .el-input__wrapper {
+          border-radius: 8px;
+        }
+      }
+
+      :deep(.el-textarea__inner) {
+        border-radius: 8px;
+      }
+    }
+  }
+
+  .provider-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .option-icon {
+      font-size: 18px;
+    }
+
+    .option-label {
+      color: #374151;
+    }
+  }
+
+  .field-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #6b7280;
+
+    .el-icon {
+      color: #9ca3af;
+    }
+  }
+
+  .test-section {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #f3f4f6;
+
+    .test-hint {
+      font-size: 13px;
+      color: #9ca3af;
+    }
+  }
 }
 </style>

@@ -186,10 +186,6 @@ const formatTime = (time?: string): string => {
         color: #ffffff;
       }
     }
-
-    .more-btn {
-      opacity: 1;
-    }
   }
 
   .card-header {
@@ -251,7 +247,7 @@ const formatTime = (time?: string): string => {
       color: #9ca3af;
       padding: 6px;
       border-radius: 8px;
-      opacity: 0;
+      opacity: 1;
       transition: all 0.3s ease;
       flex-shrink: 0;
 

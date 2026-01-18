@@ -155,13 +155,8 @@ class ModelDal(DalBase):
             model_id = model_data["model_id"]
 
             if model_id in existing_model_ids:
-                # 更新现有模型
-                existing_model = existing_model_ids[model_id]
-                existing_model.model_name = model_data["model_name"]
-                existing_model.model_type = model_data["model_type"]
-                existing_model.capabilities = model_data.get("capabilities")
-                existing_model.config = model_data.get("config")
-                updated_count += 1
+                # 已存在的模型跳过，不进行修改
+                skipped_count += 1
             else:
                 # 创建新模型
                 new_model = self.model(
@@ -179,4 +174,33 @@ class ModelDal(DalBase):
             "skipped": skipped_count,
             "total": len(parsed_models)
         }
+
+    async def put_data(
+            self,
+            data_id: int,
+            data: schemas.LLMModelUpdate,
+            v_options: list[_AbstractLoad] = None,
+            v_return_obj: bool = False,
+            v_schema: Any = None
+    ) -> Any:
+        """
+        更新模型信息
+        
+        :param data_id: 模型ID
+        :param data: 更新数据
+        :param v_options: 查询选项
+        :param v_return_obj: 是否返回对象
+        :param v_schema: 指定的序列化对象
+        :return: 更新后的数据
+        """
+        obj = await self.get_data(data_id, v_options=v_options)
+        
+        # 只更新提供的字段，排除 None 值
+        update_data = data.model_dump(exclude_none=True)
+        
+        for key, value in update_data.items():
+            setattr(obj, key, value)
+        
+        await self.flush(obj)
+        return await self.out_dict(obj, None, v_return_obj, v_schema)
 

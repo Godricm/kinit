@@ -184,8 +184,18 @@ async def update_dataset_embedding_config(
     auth: Auth = Depends(AllUserAuth())
 ):
     """更新知识库的Embedding配置"""
-    # TODO: 实现数据库更新逻辑
-    return SuccessResponse(msg="配置接口已就绪")
+    from apps.rag.crud.dataset import DatasetDal
+    
+    try:
+        dal = DatasetDal(auth.db)
+        dataset = await dal.get_data(dataset_id, v_schema=None, v_return_none=True)
+        if not dataset:
+            return ErrorResponse(msg="知识库不存在")
+        
+        await dal.update_data(dataset_id, {"embedding_config": config})
+        return SuccessResponse(msg="Embedding配置已更新")
+    except Exception as e:
+        return ErrorResponse(msg=f"更新失败: {str(e)}")
 
 
 @router.put("/datasets/{dataset_id}/chunk-config", summary="更新知识库分块配置")
@@ -195,8 +205,18 @@ async def update_dataset_chunk_config(
     auth: Auth = Depends(AllUserAuth())
 ):
     """更新知识库的分块配置"""
-    # TODO: 实现数据库更新逻辑
-    return SuccessResponse(msg="配置接口已就绪")
+    from apps.rag.crud.dataset import DatasetDal
+    
+    try:
+        dal = DatasetDal(auth.db)
+        dataset = await dal.get_data(dataset_id, v_schema=None, v_return_none=True)
+        if not dataset:
+            return ErrorResponse(msg="知识库不存在")
+        
+        await dal.update_data(dataset_id, {"chunk_config": config})
+        return SuccessResponse(msg="分块配置已更新")
+    except Exception as e:
+        return ErrorResponse(msg=f"更新失败: {str(e)}")
 
 
 @router.put("/datasets/{dataset_id}/retrieval-config", summary="更新知识库检索配置")
@@ -206,8 +226,18 @@ async def update_dataset_retrieval_config(
     auth: Auth = Depends(AllUserAuth())
 ):
     """更新知识库的检索配置"""
-    # TODO: 实现数据库更新逻辑
-    return SuccessResponse(msg="配置接口已就绪")
+    from apps.rag.crud.dataset import DatasetDal
+    
+    try:
+        dal = DatasetDal(auth.db)
+        dataset = await dal.get_data(dataset_id, v_schema=None, v_return_none=True)
+        if not dataset:
+            return ErrorResponse(msg="知识库不存在")
+        
+        await dal.update_data(dataset_id, {"retrieval_config": config})
+        return SuccessResponse(msg="检索配置已更新")
+    except Exception as e:
+        return ErrorResponse(msg=f"更新失败: {str(e)}")
 
 
 @router.get("/datasets/{dataset_id}/config", summary="获取知识库完整配置")
@@ -216,12 +246,21 @@ async def get_dataset_config(
     auth: Auth = Depends(AllUserAuth())
 ):
     """获取知识库的完整RAG配置"""
-    # TODO: 实现配置查询逻辑
-    return SuccessResponse(data={
-        "embedding_config": {},
-        "chunk_config": {},
-        "retrieval_config": {}
-    })
+    from apps.rag.crud.dataset import DatasetDal
+    
+    try:
+        dal = DatasetDal(auth.db)
+        dataset = await dal.get_data(dataset_id, v_schema=None, v_return_none=True)
+        if not dataset:
+            return ErrorResponse(msg="知识库不存在")
+        
+        return SuccessResponse(data={
+            "embedding_config": dataset.embedding_config or {},
+            "chunk_config": dataset.chunk_config or {},
+            "retrieval_config": dataset.retrieval_config or {}
+        })
+    except Exception as e:
+        return ErrorResponse(msg=f"获取配置失败: {str(e)}")
 
 
 @router.post("/datasets/{dataset_id}/search", summary="搜索知识库文档")
@@ -229,8 +268,35 @@ async def search_dataset_documents(
     dataset_id: int,
     query: str = Body(..., embed=True, description="查询文本"),
     k: int = Body(4, embed=True, description="返回结果数量"),
+    score_threshold: float = Body(0.5, embed=True, description="相似度阈值"),
     auth: Auth = Depends(AllUserAuth())
 ):
     """搜索知识库中的相关文档"""
-    # TODO: 实现文档搜索逻辑
-    return SuccessResponse(data=[])
+    from apps.rag.services.retrieval_service import RetrievalService
+    from application import settings
+    
+    try:
+        retrieval_service = RetrievalService(auth.db)
+        results = await retrieval_service.retrieve(
+            dataset_ids=[dataset_id],
+            query=query,
+            top_k=k,
+            score_threshold=score_threshold,
+            qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
+            qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
+        )
+        
+        # 格式化结果
+        formatted_results = []
+        for result in results:
+            formatted_results.append({
+                "content": result.get("payload", {}).get("content", ""),
+                "score": round(result.get("score", 0), 4),
+                "document_name": result.get("document_name", "未知文档"),
+                "document_id": result.get("payload", {}).get("document_id"),
+                "position": result.get("payload", {}).get("position", 0)
+            })
+        
+        return SuccessResponse(data=formatted_results)
+    except Exception as e:
+        return ErrorResponse(msg=f"搜索失败: {str(e)}")

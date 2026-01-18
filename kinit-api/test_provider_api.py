@@ -15,7 +15,7 @@ import json
 from typing import Dict, Any
 
 
-BASE_URL = "http://localhost:9000"
+BASE_URL = "http://localhost:8000"
 # 登录凭据
 LOGIN_TELEPHONE = "15020221010"  # 请替换为实际的手机号
 LOGIN_PASSWORD = "kinit2022"      # 请替换为实际的密码

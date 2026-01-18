@@ -261,7 +261,9 @@ async def upload_document(
         # 更新知识库文档计数
         await crud.DatasetDal(auth.db).update_document_count(dataset_id)
 
-        return SuccessResponse(doc_obj, msg="文件上传成功")
+        # 将 ORM 对象转换为 Pydantic schema
+        doc_out = schemas.DocumentOut.model_validate(doc_obj)
+        return SuccessResponse(doc_out.model_dump(), msg="文件上传成功")
 
     except Exception as e:
         logger.error(f"文件上传失败: {e}")
@@ -333,25 +335,40 @@ async def start_indexing(
     )
 
     # 触发 Celery 后台任务
-    from apps.rag.tasks.indexing import index_document_task
-    
-    # 获取 embedding 配置（可以从知识库或环境变量获取）
-    embedding_provider = dataset_obj.embedding_model_provider or "openai"
-    embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
-    
-    # 异步触发任务
-    task = index_document_task.delay(
-        document_id=doc_id,
-        embedding_provider=embedding_provider,
-        embedding_api_key=embedding_api_key
-    )
+    try:
+        from apps.rag.tasks.indexing import index_document_task
+        
+        # 从知识库的 embedding_config 获取配置
+        embedding_config = dataset_obj.embedding_config or {}
+        
+        # 优先使用知识库配置，其次使用全局配置
+        embedding_provider = embedding_config.get('provider') or dataset_obj.embedding_model_provider or "openai"
+        embedding_api_key = embedding_config.get('api_key') or getattr(settings, 'OPENAI_API_KEY', None)
+        embedding_model = embedding_config.get('model') or embedding_config.get('model_id') or dataset_obj.embedding_model
+        embedding_api_base = embedding_config.get('api_base')
+        
+        logger.info(f"准备发送索引任务: document_id={doc_id}, provider={embedding_provider}, model={embedding_model}")
+        
+        # 异步触发任务
+        task = index_document_task.delay(
+            document_id=doc_id,
+            embedding_provider=embedding_provider,
+            embedding_api_key=embedding_api_key,
+            embedding_model=embedding_model,
+            embedding_api_base=embedding_api_base
+        )
+        
+        logger.info(f"索引任务已发送: task_id={task.id}")
 
-    return SuccessResponse({
-        'task_id': task.id,
-        'document_id': doc_id,
-        'status': 'indexing',
-        'message': '索引任务已启动'
-    })
+        return SuccessResponse({
+            'task_id': task.id,
+            'document_id': doc_id,
+            'status': 'indexing',
+            'message': '索引任务已启动'
+        })
+    except Exception as e:
+        logger.error(f"发送索引任务失败: {e}")
+        return ErrorResponse(f"发送索引任务失败: {str(e)}")
 
 
 @app.post("/datasets/{dataset_id}/reindex", summary="重建知识库索引")

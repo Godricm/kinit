@@ -17,8 +17,12 @@ from .. import schemas, crud, models
 from ..params import ProviderParams
 from ..services.provider_test import ProviderConnectionTester
 from ..utils.encryption import get_encrypter
+from .model import app as model_app
 
 app = APIRouter()
+
+# 包含统一模型管理路由
+app.include_router(model_app)
 
 
 ###########################################################

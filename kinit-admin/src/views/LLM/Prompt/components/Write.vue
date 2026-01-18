@@ -1,13 +1,28 @@
-<script setup lang="tsx">
-import { Form, FormSchema } from '@/components/Form'
-import { useForm } from '@/hooks/web/useForm'
-import { PropType, reactive, watch, ref, computed } from 'vue'
-import { useValidator } from '@/hooks/web/useValidator'
+<script setup lang="ts">
+import { PropType, watch, ref, computed } from 'vue'
+import {
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElRadioGroup,
+  ElRadioButton,
+  ElIcon,
+  ElTag,
+  ElDivider,
+  ElMessage
+} from 'element-plus'
+import {
+  ChatLineSquare,
+  Edit,
+  Setting,
+  User,
+  Document,
+  View,
+  Check,
+  Warning
+} from '@element-plus/icons-vue'
 import { getPromptApi, testPromptApi } from '@/api/llm/prompt'
-import { ElMessage, ElCard, ElDivider, ElTag, ElInput } from 'element-plus'
 import { BaseButton } from '@/components/Button'
-
-const { required } = useValidator()
 
 const props = defineProps({
   currentRow: {
@@ -16,9 +31,23 @@ const props = defineProps({
   }
 })
 
-const { formRegister, formMethods } = useForm()
-const { setValues, getFormData, getElFormExpose } = formMethods
+// 表单数据
+const formData = ref({
+  id: undefined as number | undefined,
+  name: '',
+  content: '',
+  is_system: false
+})
 
+const formRef = ref()
+
+// 表单规则
+const rules = {
+  name: [{ required: true, message: '请输入模板名称', trigger: 'blur' }],
+  content: [{ required: true, message: '请输入 Prompt 内容', trigger: 'blur' }]
+}
+
+// 变量相关
 const extractedVariables = ref<string[]>([])
 const testVariables = ref<Record<string, string>>({})
 const testResult = ref<{
@@ -33,7 +62,7 @@ const formatVariable = (varName: string) => {
   return `{{${varName}}}`
 }
 
-// 提取变量（简单的正则匹配，与后端保持一致）- 必须先定义，因为 formSchema 的 onChange 会用到
+// 提取变量
 const extractVariables = (content: string) => {
   try {
     const pattern = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g
@@ -49,18 +78,16 @@ const extractVariables = (content: string) => {
     }
     extractedVariables.value = variables
 
-    // 确保 testVariables.value 已初始化
     if (!testVariables.value) {
       testVariables.value = {}
     }
 
-    // 同步到测试变量
     variables.forEach((v) => {
       if (!(v in testVariables.value)) {
         testVariables.value[v] = ''
       }
     })
-    // 删除不存在的变量
+
     Object.keys(testVariables.value).forEach((v) => {
       if (!variables.includes(v)) {
         delete testVariables.value[v]
@@ -71,63 +98,14 @@ const extractVariables = (content: string) => {
   }
 }
 
-// formSchema 定义
-const formSchema = reactive<FormSchema[]>([
-  {
-    field: 'name',
-    label: '模板名称',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入模板名称'
-    },
-    rules: required()
-  },
-  {
-    field: 'content',
-    label: 'Prompt 内容',
-    colProps: {
-      span: 24
-    },
-    component: 'Input',
-    componentProps: {
-      type: 'textarea',
-      rows: 15,
-      placeholder:
-        '请输入 Prompt 内容，使用 {{variable}} 格式定义变量，例如：你好 {{name}}，今天是 {{date}}',
-      style: {
-        fontFamily: 'monospace',
-        fontSize: '14px'
-      },
-      onChange: (value: string) => {
-        extractVariables(value || '')
-      }
-    },
-    rules: required()
-  },
-  {
-    field: 'is_system',
-    label: '是否系统提示词',
-    colProps: {
-      span: 24
-    },
-    component: 'RadioGroup',
-    componentProps: {
-      options: [
-        { label: '是', value: true },
-        { label: '否', value: false }
-      ]
-    },
-    value: false
-  }
-])
+// 内容变化时提取变量
+const handleContentChange = (value: string) => {
+  extractVariables(value || '')
+}
 
 // 测试 Prompt
 const handleTest = async () => {
-  const formData = await getFormData()
-  if (!formData || !formData.content) {
+  if (!formData.value.content) {
     ElMessage.warning('请先输入 Prompt 内容')
     return
   }
@@ -135,7 +113,7 @@ const handleTest = async () => {
   testLoading.value = true
   try {
     const res = await testPromptApi({
-      content: formData.content,
+      content: formData.value.content,
       variables: testVariables.value
     })
     if (res.code === 200 && res.data) {
@@ -153,6 +131,7 @@ const handleTest = async () => {
   }
 }
 
+// 监听 currentRow 变化
 watch(
   () => props.currentRow,
   async (currentRow) => {
@@ -161,9 +140,13 @@ watch(
         try {
           const res = await getPromptApi(currentRow.id)
           if (res.code === 200 && res.data) {
-            setValues(res.data)
+            formData.value = {
+              id: res.data.id,
+              name: res.data.name || '',
+              content: res.data.content || '',
+              is_system: res.data.is_system || false
+            }
             extractVariables(res.data.content || '')
-            // 初始化测试变量
             if (res.data.variables) {
               res.data.variables.forEach((v: string) => {
                 testVariables.value[v] = ''
@@ -172,48 +155,41 @@ watch(
           }
         } catch (error) {
           console.error('获取提示词模板详情失败:', error)
-          setValues(currentRow)
-          extractVariables(currentRow.content || '')
         }
       } else {
-        setValues(currentRow)
+        formData.value = { ...formData.value, ...currentRow }
         extractVariables(currentRow.content || '')
       }
     } else {
-      setValues({
+      formData.value = {
+        id: undefined,
+        name: '',
+        content: '',
         is_system: false
-      })
+      }
       extractedVariables.value = []
       testVariables.value = {}
       testResult.value = null
     }
   },
-  {
-    immediate: true
-  }
+  { immediate: true }
 )
 
+// 提交
 const submit = async () => {
-  const elForm = await getElFormExpose()
-  const valid = await elForm?.validate().catch(() => {})
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return false
 
-  const formData = await getFormData()
-  if (!formData) return false
-
-  // 构建提交数据
   const submitData: any = {
-    name: formData.name,
-    content: formData.content,
-    is_system: formData.is_system || false
+    name: formData.value.name,
+    content: formData.value.content,
+    is_system: formData.value.is_system
   }
 
-  // 如果是编辑，添加 id
-  if (props.currentRow?.id) {
-    submitData.id = props.currentRow.id
+  if (formData.value.id) {
+    submitData.id = formData.value.id
   }
 
-  // 如果有变量，添加变量列表
   if (extractedVariables.value.length > 0) {
     submitData.variables = extractedVariables.value
   }
@@ -221,122 +197,450 @@ const submit = async () => {
   return submitData
 }
 
-defineExpose({
-  submit
-})
+defineExpose({ submit })
 </script>
 
 <template>
-  <div class="prompt-editor">
-    <Form :schema="formSchema" @register="formRegister" class="prompt-form" label-width="120px" />
+  <div class="prompt-write">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-position="top"
+      class="prompt-form"
+    >
+      <!-- 基本信息区域 -->
+      <div class="form-section">
+        <div class="section-header">
+          <div class="section-icon">
+            <el-icon><ChatLineSquare /></el-icon>
+          </div>
+          <div class="section-title">
+            <h4>基本信息</h4>
+            <p>设置提示词模板的名称和类型</p>
+          </div>
+        </div>
+        <div class="section-content">
+          <el-form-item label="模板名称" prop="name">
+            <el-input
+              v-model="formData.name"
+              placeholder="请输入模板名称"
+              maxlength="100"
+              show-word-limit
+              clearable
+            >
+              <template #prefix>
+                <el-icon><Document /></el-icon>
+              </template>
+            </el-input>
+          </el-form-item>
 
-    <ElDivider />
+          <el-form-item label="提示词类型">
+            <div class="type-selector">
+              <div
+                class="type-card"
+                :class="{ active: formData.is_system }"
+                @click="formData.is_system = true"
+              >
+                <div class="type-icon system">
+                  <el-icon><Setting /></el-icon>
+                </div>
+                <div class="type-info">
+                  <span class="type-name">系统提示词</span>
+                  <span class="type-desc">定义 AI 的角色和行为</span>
+                </div>
+                <el-icon v-if="formData.is_system" class="check-icon"><Check /></el-icon>
+              </div>
+              <div
+                class="type-card"
+                :class="{ active: !formData.is_system }"
+                @click="formData.is_system = false"
+              >
+                <div class="type-icon user">
+                  <el-icon><User /></el-icon>
+                </div>
+                <div class="type-info">
+                  <span class="type-name">用户提示词</span>
+                  <span class="type-desc">用户输入的消息模板</span>
+                </div>
+                <el-icon v-if="!formData.is_system" class="check-icon"><Check /></el-icon>
+              </div>
+            </div>
+          </el-form-item>
+        </div>
+      </div>
 
-    <!-- 变量预览和测试区域 -->
-    <ElCard shadow="never" class="variable-section">
-      <template #header>
-        <div style="display: flex; justify-content: space-between; align-items: center">
-          <span>变量预览与测试</span>
+      <!-- Prompt 内容区域 -->
+      <div class="form-section">
+        <div class="section-header">
+          <div class="section-icon content-icon">
+            <el-icon><Edit /></el-icon>
+          </div>
+          <div class="section-title">
+            <h4>Prompt 内容</h4>
+            <p>使用 {{ formatVariable('variable') }} 格式定义变量</p>
+          </div>
+        </div>
+        <div class="section-content">
+          <el-form-item prop="content">
+            <el-input
+              v-model="formData.content"
+              type="textarea"
+              :rows="12"
+              placeholder="请输入 Prompt 内容，例如：你好 {{name}}，今天是 {{date}}"
+              @input="handleContentChange"
+              class="prompt-textarea"
+            />
+          </el-form-item>
+        </div>
+      </div>
+
+      <!-- 变量预览区域 -->
+      <div class="form-section">
+        <div class="section-header">
+          <div class="section-icon variable-icon">
+            <el-icon><View /></el-icon>
+          </div>
+          <div class="section-title">
+            <h4>变量预览与测试</h4>
+            <p>检测到的变量将在此处显示</p>
+          </div>
           <BaseButton type="primary" :loading="testLoading" size="small" @click="handleTest">
+            <el-icon><View /></el-icon>
             测试渲染
           </BaseButton>
         </div>
-      </template>
+        <div class="section-content">
+          <div v-if="extractedVariables.length > 0" class="variables-panel">
+            <!-- 变量标签 -->
+            <div class="variables-tags">
+              <span class="label">检测到的变量 ({{ extractedVariables.length }})：</span>
+              <div class="tags-wrapper">
+                <el-tag
+                  v-for="varName in extractedVariables"
+                  :key="varName"
+                  type="primary"
+                  effect="light"
+                >
+                  {{ formatVariable(varName) }}
+                </el-tag>
+              </div>
+            </div>
 
-      <!-- 变量列表 -->
-      <div v-if="extractedVariables.length > 0" class="variables-list">
-        <div style="margin-bottom: 15px">
-          <strong>检测到的变量 ({{ extractedVariables.length }})：</strong>
-          <div style="margin-top: 10px">
-            <ElTag
-              v-for="varName in extractedVariables"
-              :key="varName"
-              style="margin-right: 8px; margin-bottom: 8px"
-            >
-              {{ formatVariable(varName) }}
-            </ElTag>
+            <el-divider />
+
+            <!-- 变量输入 -->
+            <div class="variables-inputs">
+              <div v-for="varName in extractedVariables" :key="varName" class="variable-input-row">
+                <label class="variable-label">{{ varName }}:</label>
+                <el-input
+                  v-model="testVariables[varName]"
+                  :placeholder="`请输入 ${varName} 的值`"
+                  size="default"
+                  clearable
+                />
+              </div>
+            </div>
           </div>
-        </div>
-
-        <ElDivider />
-
-        <!-- 变量值输入 -->
-        <div class="variable-inputs">
-          <div v-for="varName in extractedVariables" :key="varName" style="margin-bottom: 12px">
-            <label style="display: inline-block; width: 120px; font-weight: 500">
-              {{ varName }}:
-            </label>
-            <ElInput
-              v-model="testVariables[varName]"
-              :placeholder="`请输入 ${varName} 的值`"
-              style="width: calc(100% - 130px); display: inline-block"
-              clearable
-            />
+          <div v-else class="no-variables">
+            <el-icon><Warning /></el-icon>
+            <span>未检测到变量。使用 {{ formatVariable('variable') }} 格式定义变量。</span>
           </div>
-        </div>
-      </div>
-      <div v-else style="color: #909399; text-align: center; padding: 20px">
-        未检测到变量。使用 {{ formatVariable('variable') }} 格式定义变量。
-      </div>
 
-      <!-- 测试结果 -->
-      <div v-if="testResult" style="margin-top: 20px">
-        <ElDivider />
-        <div>
-          <strong>渲染结果：</strong>
-          <div
-            style="
-              margin-top: 10px;
-              padding: 15px;
-              background-color: #f5f7fa;
-              border-radius: 4px;
-              white-space: pre-wrap;
-              font-family: monospace;
-              font-size: 14px;
-              line-height: 1.6;
-              max-height: 300px;
-              overflow-y: auto;
-            "
-          >
-            {{ testResult.rendered_content }}
-          </div>
-        </div>
-        <div v-if="testResult.missing_variables.length > 0" style="margin-top: 15px">
-          <strong style="color: #e6a23c">缺失变量：</strong>
-          <div style="margin-top: 8px">
-            <ElTag
-              v-for="varName in testResult.missing_variables"
-              :key="varName"
-              type="warning"
-              style="margin-right: 8px"
-            >
-              {{ formatVariable(varName) }}
-            </ElTag>
+          <!-- 测试结果 -->
+          <div v-if="testResult" class="test-result">
+            <el-divider />
+            <div class="result-header">
+              <el-icon><Check /></el-icon>
+              <span>渲染结果</span>
+            </div>
+            <div class="result-content">
+              {{ testResult.rendered_content }}
+            </div>
+            <div v-if="testResult.missing_variables.length > 0" class="missing-vars">
+              <span class="missing-label">缺失变量：</span>
+              <el-tag v-for="varName in testResult.missing_variables" :key="varName" type="warning">
+                {{ formatVariable(varName) }}
+              </el-tag>
+            </div>
           </div>
         </div>
       </div>
-    </ElCard>
+    </el-form>
   </div>
 </template>
 
-<style scoped>
-.prompt-editor {
+<style scoped lang="scss">
+.prompt-write {
   padding: 10px 0;
 }
 
 .prompt-form {
-  margin-bottom: 20px;
-}
+  .form-section {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 20px;
 
-.variable-section {
-  margin-top: 20px;
-}
+    &:last-child {
+      margin-bottom: 0;
+    }
 
-.variables-list {
-  min-height: 100px;
-}
+    .section-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #f3f4f6;
 
-.variable-inputs {
-  margin-top: 15px;
+      .section-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ec4899 0%, #be185d 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+
+        .el-icon {
+          font-size: 22px;
+          color: #ffffff;
+        }
+
+        &.content-icon {
+          background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+        }
+
+        &.variable-icon {
+          background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
+        }
+      }
+
+      .section-title {
+        flex: 1;
+
+        h4 {
+          font-size: 16px;
+          font-weight: 600;
+          color: #111827;
+          margin: 0 0 4px 0;
+        }
+
+        p {
+          font-size: 13px;
+          color: #6b7280;
+          margin: 0;
+        }
+      }
+    }
+
+    .section-content {
+      :deep(.el-form-item) {
+        margin-bottom: 20px;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .el-form-item__label {
+          font-weight: 500;
+          color: #374151;
+        }
+      }
+
+      :deep(.el-input__wrapper) {
+        border-radius: 8px;
+      }
+
+      .prompt-textarea {
+        :deep(.el-textarea__inner) {
+          border-radius: 8px;
+          font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+          font-size: 14px;
+          line-height: 1.6;
+        }
+      }
+    }
+  }
+
+  .type-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+
+    .type-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px;
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+
+      &:hover {
+        border-color: #d1d5db;
+        background: #f9fafb;
+      }
+
+      &.active {
+        border-color: #ec4899;
+        background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%);
+
+        .type-name {
+          color: #ec4899;
+        }
+      }
+
+      .type-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+
+        .el-icon {
+          font-size: 20px;
+          color: #ffffff;
+        }
+
+        &.system {
+          background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+
+        &.user {
+          background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        }
+      }
+
+      .type-info {
+        flex: 1;
+
+        .type-name {
+          display: block;
+          font-size: 14px;
+          font-weight: 600;
+          color: #374151;
+          margin-bottom: 2px;
+        }
+
+        .type-desc {
+          display: block;
+          font-size: 12px;
+          color: #6b7280;
+        }
+      }
+
+      .check-icon {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        color: #ec4899;
+        font-size: 18px;
+      }
+    }
+  }
+
+  .variables-panel {
+    .variables-tags {
+      .label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 12px;
+      }
+
+      .tags-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+    }
+
+    .variables-inputs {
+      .variable-input-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .variable-label {
+          width: 120px;
+          font-size: 14px;
+          font-weight: 500;
+          color: #374151;
+          flex-shrink: 0;
+        }
+
+        .el-input {
+          flex: 1;
+        }
+      }
+    }
+  }
+
+  .no-variables {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 32px;
+    color: #9ca3af;
+    font-size: 14px;
+
+    .el-icon {
+      font-size: 18px;
+    }
+  }
+
+  .test-result {
+    .result-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #10b981;
+      margin-bottom: 12px;
+    }
+
+    .result-content {
+      padding: 16px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .missing-vars {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+
+      .missing-label {
+        font-size: 13px;
+        font-weight: 500;
+        color: #f59e0b;
+      }
+    }
+  }
 }
 </style>

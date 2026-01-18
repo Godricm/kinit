@@ -82,16 +82,33 @@ class RetrievalService:
                     logger.warning(f"知识库不存在: {dataset_id}")
                     continue
 
-                # 2. 获取知识库配置（优先使用知识库配置，其次使用传入参数）
-                provider = dataset.embedding_model_provider or embedding_provider
-                model = dataset.embedding_model or embedding_model
+                # 2. 获取知识库配置（优先使用知识库的 embedding_config，其次使用传入参数）
+                embed_config = dataset.embedding_config or {}
+                provider = (
+                    embed_config.get('provider') or 
+                    dataset.embedding_model_provider or 
+                    embedding_provider
+                )
+                model = (
+                    embed_config.get('model') or 
+                    embed_config.get('model_id') or 
+                    dataset.embedding_model or 
+                    embedding_model
+                )
+                api_key = embed_config.get('api_key') or embedding_api_key
+                api_base = embed_config.get('api_base') or embedding_base_url
+                
+                # 获取检索配置（优先使用传入参数，其次使用知识库配置）
+                retrieval_config = dataset.retrieval_config or {}
+                final_top_k = top_k if top_k != 4 else retrieval_config.get('top_k', top_k)
+                final_score_threshold = score_threshold if score_threshold != 0.7 else retrieval_config.get('score_threshold', score_threshold)
 
                 # 3. 创建文档处理器（包含检索功能）
                 processor = DocumentProcessor(
                     embedding_provider=provider,
                     embedding_model=model,
-                    embedding_api_key=embedding_api_key,
-                    embedding_base_url=embedding_base_url,
+                    embedding_api_key=api_key,
+                    embedding_base_url=api_base,
                     qdrant_host=qdrant_host,
                     qdrant_port=qdrant_port
                 )
@@ -100,8 +117,8 @@ class RetrievalService:
                 results = await processor.search_similar(
                     dataset_id=dataset_id,
                     query=query,
-                    limit=top_k,
-                    score_threshold=score_threshold
+                    limit=final_top_k,
+                    score_threshold=final_score_threshold
                 )
 
                 # 5. 丰富结果信息（添加知识库和文档信息）
@@ -232,6 +249,13 @@ class RetrievalService:
         header = f"## 参考文档 ({len(results)} 条)\n"
         
         return header + context
+
+
+
+
+
+
+
 
 
 

@@ -1,6 +1,25 @@
 <template>
-  <Dialog v-model="dialogVisible" :title="dialogTitle" width="600px" @closed="handleClosed">
-    <Form ref="formRef" :rules="rules" :schema="formSchema" @register="formRegister" />
+  <Dialog v-model="dialogVisible" :title="dialogTitle" width="900px" @closed="handleClosed">
+    <el-tabs v-model="activeTab" class="rag-config-tabs">
+      <!-- 基础配置标签 -->
+      <el-tab-pane label="基础配置" name="basic">
+        <RAGBasicConfig ref="basicConfigRef" v-model="basicConfig" />
+      </el-tab-pane>
+
+      <!-- RAG配置标签 -->
+      <el-tab-pane label="Embedding配置" name="embedding">
+        <RAGEmbeddingConfig v-model="embeddingConfig" />
+      </el-tab-pane>
+
+      <el-tab-pane label="分块配置" name="chunk">
+        <RAGChunkConfig v-model="chunkConfig" />
+      </el-tab-pane>
+
+      <el-tab-pane label="检索配置" name="retrieval">
+        <RAGRetrievalConfig v-model="retrievalConfig" />
+      </el-tab-pane>
+    </el-tabs>
+
     <template #footer>
       <ElButton @click="dialogVisible = false">取消</ElButton>
       <ElButton :loading="loading" type="primary" @click="handleSubmit">确定</ElButton>
@@ -9,12 +28,14 @@
 </template>
 
 <script setup lang="tsx">
-import { reactive, ref, unref } from 'vue'
-import { ElButton, ElMessage } from 'element-plus'
+import { ref } from 'vue'
+import { ElButton, ElMessage, ElTabs, ElTabPane } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
-import { Form, FormSchema } from '@/components/Form'
-import { useForm } from '@/hooks/web/useForm'
 import { createDatasetApi, updateDatasetApi } from '@/api/rag/dataset'
+import RAGBasicConfig from './RAGBasicConfig.vue'
+import RAGEmbeddingConfig from './RAGEmbeddingConfig.vue'
+import RAGChunkConfig from './RAGChunkConfig.vue'
+import RAGRetrievalConfig from './RAGRetrievalConfig.vue'
 
 const emit = defineEmits(['refresh'])
 
@@ -23,170 +44,217 @@ const dialogTitle = ref('')
 const actionType = ref<'create' | 'edit'>('create')
 const loading = ref(false)
 const currentRow = ref<any>(null)
+const activeTab = ref('basic')
 
-// 表单配置
-const formSchema = reactive<FormSchema[]>([
-  {
-    field: 'name',
-    label: '知识库名称',
-    component: 'Input',
-    componentProps: {
-      placeholder: '请输入知识库名称',
-      maxlength: 255
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'description',
-    label: '知识库描述',
-    component: 'Input',
-    componentProps: {
-      type: 'textarea',
-      placeholder: '请输入知识库描述',
-      rows: 3
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'indexing_technique',
-    label: '索引技术',
-    component: 'Select',
-    value: 'high_quality',
-    componentProps: {
-      placeholder: '请选择索引技术',
-      options: [
-        { label: '高质量（精确匹配，适合复杂查询）', value: 'high_quality' },
-        { label: '经济型（快速匹配，适合简单查询）', value: 'economy' }
-      ]
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'embedding_model',
-    label: '嵌入模型',
-    component: 'Input',
-    componentProps: {
-      placeholder: '例如：text-embedding-ada-002'
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'embedding_model_provider',
-    label: '模型提供商',
-    component: 'Select',
-    componentProps: {
-      placeholder: '请选择提供商',
-      options: [
-        { label: 'OpenAI', value: 'openai' },
-        { label: 'Anthropic', value: 'anthropic' },
-        { label: '其他', value: 'other' }
-      ]
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'permission',
-    label: '权限',
-    component: 'Select',
-    value: 'only_me',
-    componentProps: {
-      placeholder: '请选择权限',
-      options: [
-        { label: '仅自己', value: 'only_me' },
-        { label: '团队全部', value: 'all_team' },
-        { label: '部分团队', value: 'partial' }
-      ]
-    },
-    colProps: { span: 24 }
-  },
-  {
-    field: 'data_source_type',
-    label: '数据源类型',
-    component: 'Select',
-    value: 'manual',
-    componentProps: {
-      placeholder: '请选择数据源类型',
-      options: [
-        { label: '手动上传', value: 'manual' },
-        { label: '网站抓取', value: 'website' },
-        { label: 'API 导入', value: 'api' }
-      ]
-    },
-    colProps: { span: 24 }
-  }
-])
+// 基础配置组件引用
+const basicConfigRef = ref()
 
-// 表单验证规则
-const rules = reactive({
-  name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
-  indexing_technique: [{ required: true, message: '请选择索引技术', trigger: 'change' }],
-  permission: [{ required: true, message: '请选择权限', trigger: 'change' }],
-  data_source_type: [{ required: true, message: '请选择数据源类型', trigger: 'change' }]
+// 配置数据
+const basicConfig = ref({
+  name: '',
+  description: '',
+  indexing_technique: 'high_quality',
+  permission: 'public', // TODO: 权限功能待实现，目前默认公开
+  data_source_type: 'manual'
 })
-
-const { formRegister, formMethods } = useForm()
-const { setValues, getFormData, getElFormExpose } = formMethods
+const embeddingConfig = ref<any>({})
+const chunkConfig = ref<any>({})
+const retrievalConfig = ref<any>({})
 
 const open = async (type: 'create' | 'edit', row?: any) => {
   actionType.value = type
   dialogTitle.value = type === 'create' ? '新增知识库' : '编辑知识库'
   dialogVisible.value = true
   currentRow.value = row
+  activeTab.value = 'basic'
+
+  // 如果是创建模式，初始化配置对象为默认值
+  if (type === 'create') {
+    basicConfig.value = {
+      name: '',
+      description: '',
+      indexing_technique: 'high_quality',
+      permission: 'only_me',
+      data_source_type: 'manual'
+    }
+    embeddingConfig.value = {}
+    chunkConfig.value = {
+      strategy: 'recursive',
+      chunk_size: 1000,
+      chunk_overlap: 200
+    }
+    retrievalConfig.value = {
+      strategy: 'hybrid',
+      top_k: 5,
+      score_threshold: 0.7
+    }
+  }
 
   if (type === 'edit' && row) {
-    await setValues(row)
+    // 加载基础配置
+    basicConfig.value = {
+      name: row.name || '',
+      description: row.description || '',
+      indexing_technique: row.indexing_technique || 'high_quality',
+      permission: row.permission || 'only_me',
+      data_source_type: row.data_source_type || 'manual'
+    }
+
+    // 加载RAG配置
+    try {
+      if (row.embedding_config) {
+        embeddingConfig.value =
+          typeof row.embedding_config === 'string'
+            ? JSON.parse(row.embedding_config)
+            : row.embedding_config
+      } else {
+        embeddingConfig.value = {}
+      }
+    } catch (e) {
+      console.warn('解析 embedding_config 失败:', e)
+      embeddingConfig.value = {}
+    }
+
+    try {
+      if (row.chunk_config) {
+        chunkConfig.value =
+          typeof row.chunk_config === 'string' ? JSON.parse(row.chunk_config) : row.chunk_config
+      } else {
+        chunkConfig.value = {}
+      }
+    } catch (e) {
+      console.warn('解析 chunk_config 失败:', e)
+      chunkConfig.value = {}
+    }
+
+    try {
+      if (row.retrieval_config) {
+        retrievalConfig.value =
+          typeof row.retrieval_config === 'string'
+            ? JSON.parse(row.retrieval_config)
+            : row.retrieval_config
+      } else {
+        retrievalConfig.value = {}
+      }
+    } catch (e) {
+      console.warn('解析 retrieval_config 失败:', e)
+      retrievalConfig.value = {}
+    }
   }
 }
 
 const handleSubmit = async () => {
-  const formRef = await getElFormExpose()
-  await formRef?.validate(async (valid) => {
-    if (valid) {
-      loading.value = true
-      try {
-        const formData = await getFormData()
-        // 将空字符串转换为 null，避免 Pydantic 验证失败
-        const cleanedData = Object.keys(formData).reduce((acc, key) => {
-          const value = formData[key]
-          acc[key] = value === '' ? null : value
-          return acc
-        }, {} as any)
+  // 验证基础配置
+  const isValid = await basicConfigRef.value?.validate()
+  if (!isValid) {
+    activeTab.value = 'basic'
+    ElMessage.warning('请先填写基础配置中的必填项')
+    return
+  }
 
-        let res
-        if (actionType.value === 'create') {
-          res = await createDatasetApi(cleanedData)
-        } else {
-          res = await updateDatasetApi(currentRow.value.id, cleanedData)
-        }
-
-        if (res?.code === 200) {
-          ElMessage.success(res?.message || '操作成功')
-          dialogVisible.value = false
-          emit('refresh')
-        } else {
-          ElMessage.error(res?.message || '操作失败')
-        }
-      } catch (error: any) {
-        ElMessage.error(error?.response?.data?.message || error?.message || '操作失败')
-      } finally {
-        loading.value = false
-      }
+  loading.value = true
+  try {
+    // 构建请求数据
+    const cleanedData: any = {
+      name: basicConfig.value.name || null,
+      description: basicConfig.value.description || null,
+      indexing_technique: basicConfig.value.indexing_technique,
+      permission: basicConfig.value.permission,
+      data_source_type: basicConfig.value.data_source_type
     }
-  })
+
+    // 添加RAG配置
+    const finalEmbeddingConfig =
+      embeddingConfig.value &&
+      typeof embeddingConfig.value === 'object' &&
+      Object.keys(embeddingConfig.value).length > 0
+        ? embeddingConfig.value
+        : null
+
+    const finalChunkConfig =
+      chunkConfig.value &&
+      typeof chunkConfig.value === 'object' &&
+      Object.keys(chunkConfig.value).length > 0
+        ? chunkConfig.value
+        : null
+
+    const finalRetrievalConfig =
+      retrievalConfig.value &&
+      typeof retrievalConfig.value === 'object' &&
+      Object.keys(retrievalConfig.value).length > 0
+        ? retrievalConfig.value
+        : null
+
+    if (finalEmbeddingConfig) {
+      cleanedData.embedding_config = finalEmbeddingConfig
+    }
+    if (finalChunkConfig) {
+      cleanedData.chunk_config = finalChunkConfig
+    }
+    if (finalRetrievalConfig) {
+      cleanedData.retrieval_config = finalRetrievalConfig
+    }
+
+    // 调试日志
+    console.log('[保存知识库] 配置对象:', {
+      基础: basicConfig.value,
+      embedding: finalEmbeddingConfig,
+      chunk: finalChunkConfig,
+      retrieval: finalRetrievalConfig
+    })
+    console.log('[保存知识库] 完整请求数据:', JSON.stringify(cleanedData, null, 2))
+
+    let res
+    if (actionType.value === 'create') {
+      res = await createDatasetApi(cleanedData)
+    } else {
+      res = await updateDatasetApi(currentRow.value.id, cleanedData)
+    }
+
+    if (res?.code === 200) {
+      ElMessage.success(res?.message || '操作成功')
+      dialogVisible.value = false
+      emit('refresh')
+    } else {
+      ElMessage.error(res?.message || '操作失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.message || error?.message || '操作失败')
+  } finally {
+    loading.value = false
+  }
 }
 
 const handleClosed = async () => {
   currentRow.value = null
-  // 重置表单
-  const formRef = await getElFormExpose()
-  formRef?.resetFields()
-  // 重新设置默认值
-  await setValues({
+  activeTab.value = 'basic'
+  // 重置所有配置
+  basicConfig.value = {
+    name: '',
+    description: '',
     indexing_technique: 'high_quality',
     permission: 'only_me',
     data_source_type: 'manual'
-  })
+  }
+  embeddingConfig.value = {}
+  chunkConfig.value = {}
+  retrievalConfig.value = {}
+  // 重置表单验证状态
+  basicConfigRef.value?.resetFields()
 }
 
 defineExpose({ open })
 </script>
+
+<style scoped lang="scss">
+.rag-config-tabs {
+  :deep(.el-tabs__content) {
+    max-height: 600px;
+    overflow-y: auto;
+  }
+
+  :deep(.el-tab-pane) {
+    padding: 0;
+  }
+}
+</style>

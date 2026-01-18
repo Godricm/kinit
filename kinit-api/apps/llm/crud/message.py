@@ -93,17 +93,19 @@ class MessageDal(DalBase):
         self,
         conversation_id: int,
         limit: int = 100,
-        include_deleted: bool = False
-    ) -> List[schemas.MessageOut]:
+        include_deleted: bool = False,
+        before_id: int | None = None
+    ) -> tuple[List[schemas.MessageOut], bool]:
         """
-        获取对话的所有消息
+        获取对话的消息（支持分页）
         
         :param conversation_id: 对话 ID（INT）
         :param limit: 返回数量限制
         :param include_deleted: 是否包含已删除消息
-        :return: 消息列表
+        :param before_id: 获取此消息ID之前的消息（用于向上加载更多）
+        :return: (消息列表, 是否还有更多消息)
         """
-        from sqlalchemy import false
+        from sqlalchemy import false, func
         
         query = select(self.model).where(self.model.conversation_id == conversation_id)
         
@@ -111,12 +113,26 @@ class MessageDal(DalBase):
         if not include_deleted:
             query = query.where(self.model.is_delete == false())
         
-        query = query.order_by(self.model.create_datetime).limit(limit)
+        # 游标分页：获取 before_id 之前的消息
+        if before_id:
+            query = query.where(self.model.id < before_id)
+        
+        # 按时间倒序获取（最新的在前），然后反转
+        query = query.order_by(self.model.create_datetime.desc()).limit(limit + 1)
         
         result = await self.db.execute(query)
-        objs = result.scalars().all()
+        objs = list(result.scalars().all())
         
-        return [await self.out_dict(obj, v_schema=schemas.MessageOut) for obj in objs]
+        # 检查是否还有更多消息
+        has_more = len(objs) > limit
+        if has_more:
+            objs = objs[:limit]
+        
+        # 反转回正序（时间升序）
+        objs.reverse()
+        
+        messages = [await self.out_dict(obj, v_schema=schemas.MessageOut) for obj in objs]
+        return messages, has_more
     
     async def get_conversation_messages_by_uuid(
         self,

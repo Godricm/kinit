@@ -467,3 +467,10 @@ class RetrieverManager:
         """清理缓存"""
         self._retrievers.clear()
 
+
+
+
+
+
+
+

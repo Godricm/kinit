@@ -160,13 +160,27 @@ class QdrantService:
             if conditions:
                 query_filter = Filter(must=conditions)
 
-        results = await self.client.search(
-            collection_name=collection_name,
-            query_vector=query_vector,
-            limit=limit,
-            score_threshold=score_threshold,
-            query_filter=query_filter
-        )
+        # qdrant-client 1.16+ 使用 query_points 方法
+        try:
+            # 新版本 API
+            from qdrant_client.models import QueryRequest
+            results = await self.client.query_points(
+                collection_name=collection_name,
+                query=query_vector,
+                limit=limit,
+                score_threshold=score_threshold,
+                query_filter=query_filter
+            )
+            results = results.points
+        except (AttributeError, TypeError):
+            # 旧版本 API 回退
+            results = await self.client.search(
+                collection_name=collection_name,
+                query_vector=query_vector,
+                limit=limit,
+                score_threshold=score_threshold,
+                query_filter=query_filter
+            )
 
         # 格式化结果
         formatted_results = []

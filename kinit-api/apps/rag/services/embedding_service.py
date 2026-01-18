@@ -4,48 +4,50 @@
 # @Create Time    : 2024/12/01
 # @File           : embedding_service.py
 # @IDE            : PyCharm
-# @desc           : 向量化服务
+# @desc           : 向量化服务 - 统一入口，使用 EmbeddingClientFactory 支持多家提供商
 
-from typing import List
-import httpx
-from openai import AsyncOpenAI
+from typing import List, Optional
+from loguru import logger
+
+from apps.rag.services.embedding_factory import EmbeddingClientFactory, EmbeddingClient
 
 
 class EmbeddingService:
     """
     向量化服务
-    支持多种 Embedding 提供商
+    使用 EmbeddingClientFactory 支持多家 LLM 提供商的 Embedding 模型
     """
 
-    def __init__(self, provider: str = "openai", model: str = None, api_key: str = None, base_url: str = None):
+    def __init__(
+        self,
+        provider: str = "openai",
+        model: str = None,
+        api_key: str = None,
+        base_url: str = None
+    ):
         """
         初始化向量化服务
 
         Args:
-            provider: 提供商（openai/anthropic/local）
+            provider: 提供商（openai/ollama/qwen/glm/moonshot/yi/deepseek/mistral/voyage）
             model: 模型名称
             api_key: API 密钥
             base_url: API 基础 URL
         """
-        self.provider = provider.lower()
-        self.model = model or self._get_default_model()
+        self.provider = provider.lower() if provider else "openai"
+        self.model = model
         self.api_key = api_key
         self.base_url = base_url
-
-        if self.provider == "openai":
-            self.client = AsyncOpenAI(
-                api_key=api_key,
-                base_url=base_url
-            )
-
-    def _get_default_model(self) -> str:
-        """获取默认模型"""
-        defaults = {
-            "openai": "text-embedding-ada-002",
-            "openai-3": "text-embedding-3-small",
-            "anthropic": "voyage-large-2-instruct",
-        }
-        return defaults.get(self.provider, "text-embedding-ada-002")
+        
+        # 使用工厂创建客户端
+        self.client: EmbeddingClient = EmbeddingClientFactory.create_client(
+            provider_type=self.provider,
+            api_key=api_key,
+            base_url=base_url,
+            model=model
+        )
+        
+        logger.info(f"EmbeddingService 初始化完成: provider={self.provider}, model={model}")
 
     async def embed_text(self, text: str) -> List[float]:
         """
@@ -57,10 +59,7 @@ class EmbeddingService:
         Returns:
             向量（浮点数列表）
         """
-        if self.provider == "openai":
-            return await self._embed_openai([text])
-        else:
-            raise ValueError(f"不支持的提供商: {self.provider}")
+        return await self.client.embed_text(text)
 
     async def embed_batch(self, texts: List[str], batch_size: int = 100) -> List[List[float]]:
         """
@@ -75,40 +74,8 @@ class EmbeddingService:
         """
         if not texts:
             return []
-
-        if self.provider == "openai":
-            # 分批处理
-            all_embeddings = []
-            for i in range(0, len(texts), batch_size):
-                batch = texts[i:i + batch_size]
-                embeddings = await self._embed_openai(batch)
-                all_embeddings.extend(embeddings)
-            return all_embeddings
-        else:
-            raise ValueError(f"不支持的提供商: {self.provider}")
-
-    async def _embed_openai(self, texts: List[str]) -> List[List[float]]:
-        """
-        使用 OpenAI API 进行向量化
-
-        Args:
-            texts: 文本列表
-
-        Returns:
-            向量列表
-        """
-        try:
-            response = await self.client.embeddings.create(
-                model=self.model,
-                input=texts
-            )
-            
-            # 提取向量
-            embeddings = [item.embedding for item in response.data]
-            return embeddings
         
-        except Exception as e:
-            raise RuntimeError(f"OpenAI Embedding 失败: {str(e)}")
+        return await self.client.embed_batch(texts, batch_size)
 
     async def get_embedding_dimension(self) -> int:
         """
@@ -117,7 +84,6 @@ class EmbeddingService:
         Returns:
             向量维度
         """
-        # 测试一个简单的文本来获取维度
         test_embedding = await self.embed_text("test")
         return len(test_embedding)
 
@@ -146,4 +112,3 @@ class EmbeddingService:
             return 0.0
         
         return float(dot_product / (norm1 * norm2))
-

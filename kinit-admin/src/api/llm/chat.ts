@@ -176,9 +176,12 @@ export const getConversationListApi = (params: any): Promise<IResponse<Conversat
   return request.get({ url: '/llm/conversations', params })
 }
 
-// 获取对话详情（包含消息列表）
-export const getConversationApi = (dataId: number): Promise<IResponse<Conversation>> => {
-  return request.get({ url: `/llm/conversations/${dataId}` })
+// 获取对话详情（包含消息列表，支持分页）
+export const getConversationApi = (
+  dataId: number,
+  params?: { limit?: number; before_id?: number }
+): Promise<IResponse<Conversation & { has_more_messages?: boolean }>> => {
+  return request.get({ url: `/llm/conversations/${dataId}`, params })
 }
 
 // 获取对话消息列表

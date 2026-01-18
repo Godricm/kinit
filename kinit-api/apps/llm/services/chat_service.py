@@ -208,15 +208,21 @@ class ChatService:
         # 更新对话
         await self._update_conversation_after_message(conv.id, assistant_msg.id)
         
+        # 在 commit 之前保存需要返回的值
+        conv_id = conv.id
+        conv_uuid = conv.uuid
+        msg_id = assistant_msg.id
+        msg_uuid = assistant_msg.uuid
+        
         # 提交所有更改
         await self.db.commit()
         
         # 返回JSON格式响应
         return {
-            "conversation_id": conv.id,
-            "conversation_uuid": conv.uuid,
-            "message_id": assistant_msg.id,
-            "message_uuid": assistant_msg.uuid,
+            "conversation_id": conv_id,
+            "conversation_uuid": conv_uuid,
+            "message_id": msg_id,
+            "message_uuid": msg_uuid,
             "content": default_reply,
             "finish_reason": "stop",
             "usage": {
@@ -331,6 +337,7 @@ class ChatService:
         :return: JSON格式的响应数据
         """
         start_time = datetime.now()
+        rag_sources = []  # 初始化 RAG 引用来源
         
         # === 1. 获取应用信息 ===
         app = await crud.AppDal(self.db).get_data(request.app_id)
@@ -397,7 +404,24 @@ class ChatService:
         if dataset_ids:
             try:
                 from apps.rag.services.retrieval_service import RetrievalService
+                from apps.rag.crud.dataset import DatasetDal
                 from application import settings
+                
+                # 从第一个知识库获取 Embedding 配置
+                dataset_dal = DatasetDal(self.db)
+                first_dataset = await dataset_dal.get_data(dataset_ids[0], v_schema=None, v_return_none=True)
+                
+                if first_dataset and first_dataset.embedding_config:
+                    embed_config = first_dataset.embedding_config
+                    embedding_provider = embed_config.get('provider', 'openai')
+                    embedding_model = embed_config.get('model') or embed_config.get('model_id')
+                    embedding_api_key = embed_config.get('api_key')
+                    embedding_base_url = embed_config.get('api_base')
+                else:
+                    embedding_provider = getattr(settings, 'EMBEDDING_PROVIDER', 'openai')
+                    embedding_model = None
+                    embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
+                    embedding_base_url = getattr(settings, 'OPENAI_BASE_URL', None)
                 
                 retrieval_service = RetrievalService(self.db)
                 rag_results = await retrieval_service.retrieve(
@@ -405,15 +429,25 @@ class ChatService:
                     query=request.message,
                     top_k=rag_top_k,
                     score_threshold=rag_score_threshold,
-                    embedding_provider=getattr(settings, 'EMBEDDING_PROVIDER', 'openai'),
-                    embedding_api_key=getattr(settings, 'OPENAI_API_KEY', None),
-                    embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
+                    embedding_provider=embedding_provider,
+                    embedding_model=embedding_model,
+                    embedding_api_key=embedding_api_key,
+                    embedding_base_url=embedding_base_url,
                     qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
                     qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
                 )
                 
                 if rag_results:
                     rag_context = retrieval_service.format_retrieval_context(rag_results)
+                    # 提取引用来源信息用于前端显示
+                    for result in rag_results:
+                        source = {
+                            "dataset_name": result.get("dataset_name", "未知知识库"),
+                            "document_name": result.get("document_name", "未知文档"),
+                            "score": round(result.get("score", 0), 3),
+                            "content": result.get("payload", {}).get("content", "")[:200]
+                        }
+                        rag_sources.append(source)
                     logger.info(f"RAG检索成功，找到 {len(rag_results)} 条相关文档")
             except Exception as e:
                 logger.error(f"RAG检索失败: {str(e)}")
@@ -580,7 +614,8 @@ class ChatService:
                     "completion_tokens": completion_tokens,
                     "total_tokens": total_tokens if total_tokens else prompt_tokens + completion_tokens,
                     "latency_ms": latency
-                }
+                },
+                "sources": rag_sources  # RAG 引用来源
             }
             print(f"[DEBUG] chat_json 返回数据: content_length={len(accumulated_content)}, content={accumulated_content[:100] if accumulated_content else 'EMPTY'}")
             return response_data
@@ -618,6 +653,7 @@ class ChatService:
         :return: SSE 格式的事件流
         """
         start_time = datetime.now()
+        rag_sources = []  # 初始化 RAG 引用来源
         
         # === 1. 获取应用信息 ===
         app = await crud.AppDal(self.db).get_data(request.app_id)
@@ -688,7 +724,24 @@ class ChatService:
         if dataset_ids:
             try:
                 from apps.rag.services.retrieval_service import RetrievalService
+                from apps.rag.crud.dataset import DatasetDal
                 from application import settings
+                
+                # 从第一个知识库获取 Embedding 配置
+                dataset_dal = DatasetDal(self.db)
+                first_dataset = await dataset_dal.get_data(dataset_ids[0], v_schema=None, v_return_none=True)
+                
+                if first_dataset and first_dataset.embedding_config:
+                    embed_config = first_dataset.embedding_config
+                    embedding_provider = embed_config.get('provider', 'openai')
+                    embedding_model = embed_config.get('model') or embed_config.get('model_id')
+                    embedding_api_key = embed_config.get('api_key')
+                    embedding_base_url = embed_config.get('api_base')
+                else:
+                    embedding_provider = getattr(settings, 'EMBEDDING_PROVIDER', 'openai')
+                    embedding_model = None
+                    embedding_api_key = getattr(settings, 'OPENAI_API_KEY', None)
+                    embedding_base_url = getattr(settings, 'OPENAI_BASE_URL', None)
                 
                 retrieval_service = RetrievalService(self.db)
                 rag_results = await retrieval_service.retrieve(
@@ -696,15 +749,25 @@ class ChatService:
                     query=request.message,
                     top_k=rag_top_k,
                     score_threshold=rag_score_threshold,
-                    embedding_provider=getattr(settings, 'EMBEDDING_PROVIDER', 'openai'),
-                    embedding_api_key=getattr(settings, 'OPENAI_API_KEY', None),
-                    embedding_base_url=getattr(settings, 'OPENAI_BASE_URL', None),
+                    embedding_provider=embedding_provider,
+                    embedding_model=embedding_model,
+                    embedding_api_key=embedding_api_key,
+                    embedding_base_url=embedding_base_url,
                     qdrant_host=getattr(settings, 'QDRANT_HOST', 'localhost'),
                     qdrant_port=getattr(settings, 'QDRANT_PORT', 6333)
                 )
                 
                 if rag_results:
                     rag_context = retrieval_service.format_retrieval_context(rag_results)
+                    # 提取引用来源信息用于前端显示
+                    for result in rag_results:
+                        source = {
+                            "dataset_name": result.get("dataset_name", "未知知识库"),
+                            "document_name": result.get("document_name", "未知文档"),
+                            "score": round(result.get("score", 0), 3),
+                            "content": result.get("payload", {}).get("content", "")[:200]
+                        }
+                        rag_sources.append(source)
                     logger.info(f"RAG检索成功，找到 {len(rag_results)} 条相关文档")
             except Exception as e:
                 logger.error(f"RAG检索失败: {str(e)}")

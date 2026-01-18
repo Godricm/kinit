@@ -5,6 +5,7 @@
 # @IDE            : PyCharm
 # @desc           : 数据库生产配置文件
 
+import os
 
 """
 Mysql 数据库配置项
@@ -52,12 +53,12 @@ MinIO对象存储配置
 MinIO是一个高性能的对象存储服务，兼容Amazon S3 API
 """
 MINIO_CONFIG = {
-    "endpoint": "177.8.0.8:9000",
+    "endpoint": "127.0.0.1:9000",
     "access_key": "minioadmin",
     "secret_key": "minioadmin",
     "bucket": "kinit-files",
     "secure": False,  # 开发环境使用HTTP
-    "base_url": "http://177.8.0.8:9000/kinit-files"
+    "base_url": "http://127.0.0.1:9000/kinit-files"
 }
 
 # 文件存储类型选择：local/oss/minio
@@ -66,13 +67,13 @@ STORAGE_TYPE = "minio"  # 或 "local" 或 "oss"
 """
 Qdrant 向量数据库配置
 """
-QDRANT_HOST = "177.8.0.9"
+QDRANT_HOST = "localhost"
 QDRANT_PORT = 6333
 
 """
 OpenAI API 配置（用于 Embedding）
 """
-OPENAI_API_KEY = None  # 从环境变量获取或手动设置
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", None)  # 从环境变量获取
 OPENAI_BASE_URL = None  # 可选，用于自定义 API 端点
 
 """

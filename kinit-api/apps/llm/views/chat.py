@@ -9,7 +9,7 @@
 import json
 import re
 from typing import Optional
-from fastapi import APIRouter, Depends, Path, Body
+from fastapi import APIRouter, Depends, Path, Body, Query
 from fastapi.responses import StreamingResponse
 from utils.response import SuccessResponse
 from apps.vadmin.auth.utils.current import AllUserAuth
@@ -251,9 +251,11 @@ async def get_conversations(
 @app.get("/conversations/{data_id}", summary="获取对话详情")
 async def get_conversation(
         data_id: int,
+        limit: int = Query(20, ge=1, le=100, description="每页消息数量"),
+        before_id: Optional[int] = Query(None, description="获取此ID之前的消息"),
         auth: Auth = Depends(AllUserAuth())
 ):
-    """获取对话详情（包含消息列表）"""
+    """获取对话详情（包含消息列表，支持分页）"""
     # 获取 ORM 对象进行权限验证
     conv_obj = await crud.ConversationDal(auth.db).get_data(data_id, v_schema=None, v_return_none=True)
     if not conv_obj:
@@ -263,12 +265,15 @@ async def get_conversation(
     if conv_obj.user_id != auth.user.id:
         raise CustomException("无权访问该对话", code=status.HTTP_403)
     
-    # 获取消息列表
-    messages = await crud.MessageDal(auth.db).get_conversation_messages(data_id)
+    # 获取消息列表（分页）
+    messages, has_more = await crud.MessageDal(auth.db).get_conversation_messages(
+        data_id, limit=limit, before_id=before_id
+    )
     
     # 转换为字典并添加消息列表
     conv_dict = schemas.ConversationOut.model_validate(conv_obj).model_dump()
     conv_dict["messages"] = messages
+    conv_dict["has_more_messages"] = has_more
     
     return SuccessResponse(conv_dict)
 

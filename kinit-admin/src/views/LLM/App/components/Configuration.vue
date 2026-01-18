@@ -6,6 +6,7 @@ import { getAppApi, putAppApi, addAppApi } from '@/api/llm/app'
 import { getProviderListApi } from '@/api/llm/provider'
 import { getPromptListApi, getPromptApi, testPromptApi } from '@/api/llm/prompt'
 import { getProviderModelListApi } from '@/api/llm/model'
+import { getDatasetSimpleListApi } from '@/api/rag/dataset'
 import { ElMessage, ElInput, ElButton, ElCard } from 'element-plus'
 
 const props = defineProps<{
@@ -30,6 +31,7 @@ const { setValues, setValue, getFormData, getElFormExpose, getFormExpose } = for
 
 const providerOptions = ref<Array<{ label: string; value: number }>>([])
 const promptTemplateOptions = ref<Array<{ label: string; value: number }>>([])
+const datasetOptions = ref<Array<{ label: string; value: number }>>([])
 const selectedPromptTemplate = ref<any>(null)
 const promptVariables = ref<Record<string, string>>({})
 const renderedPromptContent = ref<string>('')
@@ -169,6 +171,21 @@ const loadPromptTemplates = async () => {
   }
 }
 
+// 加载知识库列表
+const loadDatasets = async () => {
+  try {
+    const res = await getDatasetSimpleListApi()
+    if (res.code === 200 && res.data) {
+      datasetOptions.value = res.data.map((d: any) => ({
+        label: `${d.name}${d.document_count ? ` (${d.document_count} 文档)` : ''}`,
+        value: d.id
+      }))
+    }
+  } catch (error) {
+    console.error('加载知识库列表失败:', error)
+  }
+}
+
 // 当选择 Prompt 模板时，加载模板详情并提取变量
 const handlePromptTemplateChange = async (value: string | number | boolean | Object | null) => {
   if (!value) {
@@ -274,6 +291,17 @@ const handleSave = async () => {
   }
   // response_mode 始终保存，如果没有值则使用默认值 'json'
   config.response_mode = formConfig.response_mode || 'json'
+
+  // RAG 知识库配置
+  config.rag_enabled = formConfig.rag_enabled || false
+  if (formConfig.dataset_ids && Array.isArray(formConfig.dataset_ids)) {
+    config.dataset_ids = formConfig.dataset_ids
+  } else {
+    config.dataset_ids = []
+  }
+  config.rag_top_k = formConfig.rag_top_k || 4
+  config.rag_score_threshold = formConfig.rag_score_threshold || 0.7
+
   if (formConfig.prompt_template_id !== undefined) {
     config.prompt_template_id = formConfig.prompt_template_id
     if (Object.keys(promptVariables.value).length > 0) {
@@ -370,6 +398,7 @@ watch(
       // 先加载基础数据（不阻塞）
       loadProviders()
       loadPromptTemplates()
+      loadDatasets()
       // 级联数据在后台加载，不阻塞页面
       loadCascaderData().catch((error) => {
         console.error('加载级联数据失败:', error)
@@ -411,7 +440,7 @@ watch(
 )
 
 onMounted(async () => {
-  await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData()])
+  await Promise.all([loadProviders(), loadPromptTemplates(), loadCascaderData(), loadDatasets()])
   // 数据加载后更新表单
   await nextTick()
   updateFormSchema()
@@ -486,6 +515,75 @@ const baseFormSchema = computed<FormSchema[]>(() => [
       ]
     },
     value: 'json'
+  },
+  {
+    field: 'rag_config',
+    label: 'RAG 知识库配置',
+    colProps: {
+      span: 24
+    },
+    component: 'Divider'
+  },
+  {
+    field: 'config.rag_enabled',
+    label: '启用知识库',
+    colProps: {
+      span: 12
+    },
+    component: 'Switch',
+    componentProps: {
+      activeText: '启用',
+      inactiveText: '禁用'
+    },
+    value: false
+  },
+  {
+    field: 'config.dataset_ids',
+    label: '关联知识库',
+    colProps: {
+      span: 24
+    },
+    component: 'Select',
+    componentProps: {
+      placeholder: '请选择要关联的知识库（可多选）',
+      options: datasetOptions.value || [],
+      multiple: true,
+      filterable: true,
+      clearable: true,
+      collapseTags: true,
+      collapseTagsTooltip: true
+    }
+  },
+  {
+    field: 'config.rag_top_k',
+    label: '检索数量',
+    colProps: {
+      span: 12
+    },
+    component: 'InputNumber',
+    componentProps: {
+      placeholder: '每次检索返回的文档数量',
+      min: 1,
+      max: 20,
+      step: 1
+    },
+    value: 4
+  },
+  {
+    field: 'config.rag_score_threshold',
+    label: '相似度阈值',
+    colProps: {
+      span: 12
+    },
+    component: 'InputNumber',
+    componentProps: {
+      placeholder: '相似度过滤阈值 (0-1)',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      precision: 2
+    },
+    value: 0.7
   },
   {
     field: 'config',

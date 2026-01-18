@@ -71,7 +71,7 @@ def create_app():
 @shell_app.command()
 def run(
         host: str = typer.Option(default='0.0.0.0', help='监听主机IP，默认开放给本网络所有主机'),
-        port: int = typer.Option(default=9000, help='监听端口')
+        port: int = typer.Option(default=8000, help='监听端口')
 ):
     """
     启动项目
